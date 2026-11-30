@@ -1,6 +1,6 @@
 // The desktop app's process group without a window (desktop/src/headless.js): a real engine and a Python
 // worker from the entelia checkout. Needs ENTELIA_ENGINE_BIN, ENTELIA_PYTHON (with entelia installed) and
-// ENTELIA_REPO (the entelia checkout, for examples/quickstart.py); skipped otherwise.
+// ENTELIA_REPO (the entelia checkout, for examples/python/quickstart.py); skipped otherwise.
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
@@ -33,7 +33,7 @@ test.beforeAll(async () => {
     workers: [
       {
         name: "demo",
-        command: [python, "-m", "entelia", "worker", "--path", join(repo ?? "", "examples"), "--agents", "quickstart", "--effects", "quickstart", "--worker-id", "demo"],
+        command: [python, "-m", "entelia", "worker", "--path", join(repo ?? "", "examples", "python"), "--agents", "quickstart", "--effects", "quickstart", "--worker-id", "demo"],
       },
     ],
   };

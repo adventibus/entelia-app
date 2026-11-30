@@ -155,7 +155,7 @@ class Recorder {
 }
 
 async function quickstart(out) {
-  const workers = [{ name: "python", command: pyWorker("python-1", "--agents", "examples.quickstart", "--effects", "examples.quickstart") }];
+  const workers = [{ name: "python", command: pyWorker("python-1", "--agents", "examples.python.quickstart", "--effects", "examples.python.quickstart") }];
   const d = await deploy(workers);
   try {
     const r = await Recorder.open(out, "entelia-quickstart", d.launchUrl, workers.length);
@@ -215,7 +215,7 @@ async function assistant(out) {
   const workers = [
     {
       name: "assistant",
-      command: pyWorker("python-assistant", "--agents", "examples.assistant", "--effects", "examples.assistant", "--effects", "entelia.effects.llm", "--effects", "entelia.effects.workspace"),
+      command: pyWorker("python-assistant", "--agents", "examples.python.assistant", "--effects", "examples.python.assistant", "--effects", "entelia.effects.llm", "--effects", "entelia.effects.workspace"),
     },
   ];
   const d = await deploy(workers);
