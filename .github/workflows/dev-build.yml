@@ -1,0 +1,49 @@
+# A development build, on demand (Actions → dev-build → Run workflow, on any branch): the desktop
+# apps as workflow artifacts named X.Y.Z-dev.<sha>, kept 14 days. They bundle the released engine
+# named in desktop/package.json (`entelia.engine`). Nothing is tagged, released or pushed to a
+# registry; releases are tags on main (CONTRIBUTING.md).
+name: dev-build
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "desktop apps to build"
+        type: choice
+        options: [linux, all]
+        default: linux
+permissions: {contents: read}
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs: {dev: "${{ steps.v.outputs.dev }}", matrix: "${{ steps.v.outputs.matrix }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "dev=$V-dev.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.platforms }}" = all ]; then m='["ubuntu-latest","macos-latest","windows-latest"]'; else m='["ubuntu-latest"]'; fi
+          echo "matrix={\"os\":$m}" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.version.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 24, cache: npm}
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm run dist -w desktop
+      - uses: actions/upload-artifact@v5
+        with:
+          name: "desktop-${{ runner.os }}-${{ needs.version.outputs.dev }}"
+          retention-days: 14
+          path: |
+            desktop/dist/*.AppImage
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.exe
