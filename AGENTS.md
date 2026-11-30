@@ -18,3 +18,13 @@ entelia-app is the UI of entelia: one React bundle, served by one Node server, p
 - Files stay small (about 400 lines at most); comments state constraints, not history.
 - Tests need no model key. The live end-to-end project is read-only: it never answers, resolves or changes
   anything on the engine it points at.
+
+## Branches and versions (the same in entelia and entelia-app)
+
+- `main` is release history only: one commit per release. Never merge a feature, fix or docs pull
+  request into `main`, never push to it. Work goes to `develop` through pull requests from
+  `feature/*`, `fix/*`, `docs/*` or `chore/*` branches.
+- A release squashes `develop` into one commit on `main`, tagged `vX.Y.Z`, only when the maintainer
+  asks for it. Never bump a version, tag, or publish a release otherwise.
+- A version change updates every component together (see CONTRIBUTING.md); the release workflow
+  refuses a tag whose versions disagree.
