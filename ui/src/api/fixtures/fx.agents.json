@@ -1,0 +1,56 @@
+[
+ {
+  "name": "fx:failer",
+  "version": "1.0.0",
+  "start": "go",
+  "graph": {
+   "go": {
+    "to": [
+     "fail"
+    ],
+    "uses": {}
+   }
+  }
+ },
+ {
+  "name": "fx:parent",
+  "version": "1.0.0",
+  "start": "go",
+  "graph": {
+   "go": {
+    "to": [
+     "watch"
+    ],
+    "uses": {
+     "failer": 1,
+     "waiter": 2
+    }
+   },
+   "watch": {
+    "to": [
+     "finish"
+    ],
+    "uses": {}
+   }
+  }
+ },
+ {
+  "name": "fx:waiter",
+  "version": "1.0.0",
+  "start": "arm",
+  "graph": {
+   "arm": {
+    "to": [
+     "wait"
+    ],
+    "uses": {}
+   },
+   "wait": {
+    "to": [
+     "finish"
+    ],
+    "uses": {}
+   }
+  }
+ }
+]

@@ -1,0 +1,104 @@
+{
+  "name": "entelia-app-desktop",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "The entelia desktop app: the UI and the engine's process group on this machine",
+  "license": "MIT",
+  "main": "src/main.js",
+  "entelia": {
+    "engine": "0.0.1"
+  },
+  "scripts": {
+    "postinstall": "install-electron",
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "headless": "node src/headless.js",
+    "fetch-engine": "node scripts/fetch-engine.js",
+    "dist": "node scripts/fetch-engine.js && electron-builder --publish never"
+  },
+  "dependencies": {
+    "js-yaml": "4.1.1"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "4.0.9",
+    "electron": "45.3.2",
+    "electron-builder": "26.18.0"
+  },
+  "author": "The entelia authors",
+  "homepage": "https://github.com/adventibus/entelia-app",
+  "build": {
+    "appId": "com.adventibus.entelia-app",
+    "productName": "entelia",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      {
+        "from": "../server/src",
+        "to": "server",
+        "filter": [
+          "**/*.js"
+        ]
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "../ui/dist",
+        "to": "ui"
+      },
+      {
+        "from": "resources/bin",
+        "to": "bin"
+      }
+    ],
+    "artifactName": "entelia-app-${version}-${os}-${arch}.${ext}",
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Development",
+      "syncDesktopName": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "identity": null
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "desktopName": "entelia-app.desktop"
+}

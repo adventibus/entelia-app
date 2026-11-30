@@ -1,0 +1,23 @@
+.status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 40ch;
+  font: var(--text-caption);
+  color: var(--ink-muted);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.status-text-on {
+  opacity: 1;
+  transition-duration: 150ms;
+}
+.status-text svg {
+  flex: none;
+  color: var(--success);
+}
+.status-text-bad,
+.status-text-bad svg {
+  color: var(--danger);
+}

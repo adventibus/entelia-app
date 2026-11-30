@@ -1,0 +1,226 @@
+{
+ "id": "sup-1",
+ "agent": "demo:supervisor@1.0.0",
+ "status": "done",
+ "created": 1796047582.9611645,
+ "updated": 1796047583.0109417,
+ "result": {
+  "results": {
+   "b": 1,
+   "a": 47
+  },
+  "failed": [],
+  "ended": [],
+  "attempts": {
+   "a": 1,
+   "b": 1
+  }
+ },
+ "how": "finish",
+ "agents": [
+  {
+   "id": "sup-1",
+   "parent": null,
+   "definition": "demo:supervisor@1.0.0",
+   "life": "done",
+   "state": "decide",
+   "step": 6,
+   "how": "finish",
+   "result": {
+    "results": {
+     "b": 1,
+     "a": 47
+    },
+    "failed": [],
+    "ended": [],
+    "attempts": {
+     "a": 1,
+     "b": 1
+    }
+   },
+   "data": {
+    "results": {
+     "b": 1,
+     "a": 47
+    },
+    "failed": {},
+    "ended": [],
+    "attempts": {
+     "a": 1,
+     "b": 1
+    },
+    "termed": false
+   },
+   "input": {
+    "jobs": [
+     {
+      "job": "a",
+      "parts": [
+       "x",
+       "y"
+      ]
+     },
+     {
+      "job": "b"
+     }
+    ],
+    "deadline": 30
+   },
+   "pending": false,
+   "seq": 9,
+   "handled": 8,
+   "open": [],
+   "children": [
+    "sup-1/0.1",
+    "sup-1/0.2"
+   ],
+   "labels": {
+    "deadline": [
+     "sup-1/1.1"
+    ],
+    "workers": [
+     "sup-1/0.1",
+     "sup-1/0.2"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  },
+  {
+   "id": "sup-1/0.1",
+   "parent": "sup-1",
+   "definition": "demo:worker@1.0.0",
+   "life": "done",
+   "state": "gather",
+   "step": 3,
+   "how": "finish",
+   "result": 47,
+   "data": {},
+   "input": {
+    "job": "a",
+    "parts": [
+     "x",
+     "y"
+    ]
+   },
+   "pending": false,
+   "seq": 7,
+   "handled": 6,
+   "open": [],
+   "children": [
+    "sup-1/0.1/1.1",
+    "sup-1/0.1/1.2"
+   ],
+   "labels": {
+    "work": [
+     "sup-1/0.1/0.1",
+     "sup-1/0.1/1.1",
+     "sup-1/0.1/1.2"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  },
+  {
+   "id": "sup-1/0.1/1.1",
+   "parent": "sup-1/0.1",
+   "definition": "demo:helper@1.0.0",
+   "life": "done",
+   "state": "done",
+   "step": 2,
+   "how": "finish",
+   "result": 23,
+   "data": {},
+   "input": {
+    "part": "x"
+   },
+   "pending": false,
+   "seq": 4,
+   "handled": 3,
+   "open": [],
+   "children": [],
+   "labels": {
+    "part": [
+     "sup-1/0.1/1.1/0.1"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  },
+  {
+   "id": "sup-1/0.1/1.2",
+   "parent": "sup-1/0.1",
+   "definition": "demo:helper@1.0.0",
+   "life": "done",
+   "state": "done",
+   "step": 2,
+   "how": "finish",
+   "result": 24,
+   "data": {},
+   "input": {
+    "part": "y"
+   },
+   "pending": false,
+   "seq": 4,
+   "handled": 3,
+   "open": [],
+   "children": [],
+   "labels": {
+    "part": [
+     "sup-1/0.1/1.2/0.1"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  },
+  {
+   "id": "sup-1/0.2",
+   "parent": "sup-1",
+   "definition": "demo:worker@1.0.0",
+   "life": "done",
+   "state": "gather",
+   "step": 3,
+   "how": "finish",
+   "result": 1,
+   "data": {},
+   "input": {
+    "job": "b"
+   },
+   "pending": false,
+   "seq": 5,
+   "handled": 4,
+   "open": [],
+   "children": [],
+   "labels": {
+    "work": [
+     "sup-1/0.2/0.1"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  }
+ ],
+ "promises": 9,
+ "attention": [],
+ "input": {
+  "jobs": [
+   {
+    "job": "a",
+    "parts": [
+     "x",
+     "y"
+    ]
+   },
+   {
+    "job": "b"
+   }
+  ],
+  "deadline": 30
+ },
+ "workspace": "ws-sup-1",
+ "definitions": [
+  "demo:helper@1.0.0",
+  "demo:supervisor@1.0.0",
+  "demo:worker@1.0.0"
+ ]
+}

@@ -1,0 +1,11 @@
+.log-view {
+  margin: 0;
+  height: 240px;
+  overflow: auto;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunk);
+  font: 11px/15px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

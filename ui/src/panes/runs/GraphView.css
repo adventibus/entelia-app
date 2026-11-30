@@ -1,0 +1,143 @@
+.graph-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
+}
+.graph {
+  position: relative;
+}
+.graph-edges,
+.graph-links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+/* Transitions draw over the boxes they live in; parent-child links run under the boxes. */
+.graph-edges {
+  z-index: 1;
+}
+.graph-links path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.graph-edges path {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.25;
+}
+/* Declared but not taken: faint and dashed. Taken: ink. Taken but not declared (an older definition): danger. */
+.graph-edges .edge-declared path {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.graph-edges .edge-undeclared path {
+  stroke: var(--danger);
+}
+.graph-edges .graph-arrowhead {
+  fill: var(--ink-muted);
+  stroke: none;
+}
+.graph-edges .graph-arrowhead-faint {
+  fill: var(--line-strong);
+  stroke: none;
+}
+.graph-edges text {
+  fill: var(--ink-muted);
+  font: 500 11px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.agent-box {
+  position: absolute;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  outline-offset: 2px;
+}
+.agent-box-selected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.agent-head b {
+  flex: none;
+  max-width: 45%;
+  font-weight: 600;
+}
+.agent-type {
+  flex: 1;
+  font: var(--text-caption);
+  color: var(--ink-subtle);
+}
+.agent-status {
+  flex: none;
+  font: var(--text-caption);
+  color: var(--ink-muted);
+}
+.state {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-subtle);
+  font: 500 12px/1 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.state-seen {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  background: var(--surface-sunk);
+  color: var(--ink);
+}
+.state-now {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink-muted);
+}
+.state-waiting {
+  box-shadow: inset 0 0 0 2px var(--waiting);
+}
+.state-danger {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.state-success {
+  box-shadow: inset 0 0 0 2px var(--success);
+}
+/* finish and fail: the ends an agent may reach. */
+.state-terminal {
+  border-radius: 999px;
+  font-weight: 400;
+}
+.state-undeclared {
+  font-style: italic;
+}
+/* Pending: nothing changes until its next event. */
+.state-pending {
+  outline: 1.5px dashed var(--ink-muted);
+  outline-offset: 3px;
+}
+.agent-waits {
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  height: 16px;
+  font: var(--text-caption);
+  color: var(--ink-muted);
+}
+.agent-waits b {
+  font-weight: 600;
+  color: var(--ink);
+}

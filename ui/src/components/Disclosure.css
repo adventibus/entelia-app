@@ -1,0 +1,19 @@
+.disclosure-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--text-label);
+  color: var(--ink-muted);
+}
+.disclosure-chevron {
+  transform: rotate(-90deg);
+}
+.disclosure-trigger[data-panel-open] .disclosure-chevron {
+  transform: none;
+}
+.disclosure-panel {
+  margin-top: var(--space-2);
+}

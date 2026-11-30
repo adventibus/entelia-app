@@ -1,0 +1,415 @@
+[
+ {
+  "seq": 68,
+  "kind": "run.started",
+  "run": "sup-1",
+  "at": 1796047582.9611645,
+  "time": "2026-11-30T14:06:22.961Z",
+  "detail": {
+   "agent": "demo:supervisor@1.0.0"
+  }
+ },
+ {
+  "seq": 82,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9663637,
+  "time": "2026-11-30T14:06:22.966Z",
+  "detail": {
+   "agent": "sup-1",
+   "step": 0,
+   "from": "start_jobs",
+   "to": "arm",
+   "life": "active",
+   "action": "spawn",
+   "ids": [
+    "sup-1/0.1",
+    "sup-1/0.2"
+   ]
+  }
+ },
+ {
+  "seq": 91,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9714346,
+  "time": "2026-11-30T14:06:22.971Z",
+  "detail": {
+   "agent": "sup-1",
+   "step": 1,
+   "from": "arm",
+   "to": "watch",
+   "life": "active",
+   "action": "emit",
+   "ids": [
+    "sup-1/1.1"
+   ]
+  }
+ },
+ {
+  "seq": 92,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9717243,
+  "time": "2026-11-30T14:06:22.971Z",
+  "detail": {
+   "agent": "sup-1/0.2",
+   "step": 0,
+   "from": "go",
+   "to": "parts",
+   "life": "active",
+   "action": "emit",
+   "ids": [
+    "sup-1/0.2/0.1"
+   ]
+  }
+ },
+ {
+  "seq": 93,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9716423,
+  "time": "2026-11-30T14:06:22.971Z",
+  "detail": {
+   "agent": "sup-1/0.1",
+   "step": 0,
+   "from": "go",
+   "to": "parts",
+   "life": "active",
+   "action": "emit",
+   "ids": [
+    "sup-1/0.1/0.1"
+   ]
+  }
+ },
+ {
+  "seq": 109,
+  "kind": "step.pending",
+  "run": "sup-1",
+  "at": 1796047582.9776285,
+  "time": "2026-11-30T14:06:22.977Z",
+  "detail": {
+   "agent": "sup-1",
+   "step": 2
+  }
+ },
+ {
+  "seq": 110,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9778936,
+  "time": "2026-11-30T14:06:22.977Z",
+  "detail": {
+   "agent": "sup-1/0.1",
+   "step": 1,
+   "from": "parts",
+   "to": "gather",
+   "life": "active",
+   "action": "spawn",
+   "ids": [
+    "sup-1/0.1/1.1",
+    "sup-1/0.1/1.2"
+   ]
+  }
+ },
+ {
+  "seq": 111,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9779618,
+  "time": "2026-11-30T14:06:22.977Z",
+  "detail": {
+   "agent": "sup-1/0.2",
+   "step": 1,
+   "from": "parts",
+   "to": "gather",
+   "life": "active",
+   "action": "spawn",
+   "ids": []
+  }
+ },
+ {
+  "seq": 119,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9821208,
+  "time": "2026-11-30T14:06:22.982Z",
+  "detail": {
+   "agent": "sup-1/0.1/1.1",
+   "step": 0,
+   "from": "go",
+   "to": "done",
+   "life": "active",
+   "action": "emit",
+   "ids": [
+    "sup-1/0.1/1.1/0.1"
+   ]
+  }
+ },
+ {
+  "seq": 120,
+  "kind": "step.pending",
+  "run": "sup-1",
+  "at": 1796047582.9823875,
+  "time": "2026-11-30T14:06:22.982Z",
+  "detail": {
+   "agent": "sup-1/0.1",
+   "step": 2
+  }
+ },
+ {
+  "seq": 125,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.98482,
+  "time": "2026-11-30T14:06:22.984Z",
+  "detail": {
+   "agent": "sup-1/0.1/1.2",
+   "step": 0,
+   "from": "go",
+   "to": "done",
+   "life": "active",
+   "action": "emit",
+   "ids": [
+    "sup-1/0.1/1.2/0.1"
+   ]
+  }
+ },
+ {
+  "seq": 128,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.986157,
+  "time": "2026-11-30T14:06:22.986Z",
+  "detail": {
+   "agent": "sup-1/0.2",
+   "step": 2,
+   "from": "gather",
+   "to": "gather",
+   "life": "terminating",
+   "action": "finish",
+   "ids": []
+  }
+ },
+ {
+  "seq": 130,
+  "kind": "agent.ended",
+  "run": "sup-1",
+  "at": 1796047582.9869108,
+  "time": "2026-11-30T14:06:22.986Z",
+  "detail": {
+   "agent": "sup-1/0.2",
+   "how": "finish"
+  }
+ },
+ {
+  "seq": 133,
+  "kind": "step.pending",
+  "run": "sup-1",
+  "at": 1796047582.9871128,
+  "time": "2026-11-30T14:06:22.987Z",
+  "detail": {
+   "agent": "sup-1/0.1/1.1",
+   "step": 1
+  }
+ },
+ {
+  "seq": 138,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9907844,
+  "time": "2026-11-30T14:06:22.990Z",
+  "detail": {
+   "agent": "sup-1",
+   "step": 2,
+   "from": "watch",
+   "to": "decide",
+   "life": "active",
+   "action": "join",
+   "ids": []
+  }
+ },
+ {
+  "seq": 139,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9909897,
+  "time": "2026-11-30T14:06:22.990Z",
+  "detail": {
+   "agent": "sup-1/0.1/1.1",
+   "step": 1,
+   "from": "done",
+   "to": "done",
+   "life": "terminating",
+   "action": "finish",
+   "ids": []
+  }
+ },
+ {
+  "seq": 140,
+  "kind": "agent.ended",
+  "run": "sup-1",
+  "at": 1796047582.9917567,
+  "time": "2026-11-30T14:06:22.991Z",
+  "detail": {
+   "agent": "sup-1/0.1/1.1",
+   "how": "finish"
+  }
+ },
+ {
+  "seq": 145,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047582.9939005,
+  "time": "2026-11-30T14:06:22.993Z",
+  "detail": {
+   "agent": "sup-1",
+   "step": 3,
+   "from": "decide",
+   "to": "watch",
+   "life": "active",
+   "action": "go",
+   "ids": []
+  }
+ },
+ {
+  "seq": 146,
+  "kind": "step.pending",
+  "run": "sup-1",
+  "at": 1796047582.994247,
+  "time": "2026-11-30T14:06:22.994Z",
+  "detail": {
+   "agent": "sup-1/0.1",
+   "step": 2
+  }
+ },
+ {
+  "seq": 150,
+  "kind": "step.pending",
+  "run": "sup-1",
+  "at": 1796047582.996908,
+  "time": "2026-11-30T14:06:22.996Z",
+  "detail": {
+   "agent": "sup-1",
+   "step": 4
+  }
+ },
+ {
+  "seq": 151,
+  "kind": "step.pending",
+  "run": "sup-1",
+  "at": 1796047582.996986,
+  "time": "2026-11-30T14:06:22.996Z",
+  "detail": {
+   "agent": "sup-1/0.1/1.2",
+   "step": 1
+  }
+ },
+ {
+  "seq": 154,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047583.00058,
+  "time": "2026-11-30T14:06:23.000Z",
+  "detail": {
+   "agent": "sup-1/0.1/1.2",
+   "step": 1,
+   "from": "done",
+   "to": "done",
+   "life": "terminating",
+   "action": "finish",
+   "ids": []
+  }
+ },
+ {
+  "seq": 155,
+  "kind": "agent.ended",
+  "run": "sup-1",
+  "at": 1796047583.0011768,
+  "time": "2026-11-30T14:06:23.001Z",
+  "detail": {
+   "agent": "sup-1/0.1/1.2",
+   "how": "finish"
+  }
+ },
+ {
+  "seq": 158,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047583.0039697,
+  "time": "2026-11-30T14:06:23.003Z",
+  "detail": {
+   "agent": "sup-1/0.1",
+   "step": 2,
+   "from": "gather",
+   "to": "gather",
+   "life": "terminating",
+   "action": "finish",
+   "ids": []
+  }
+ },
+ {
+  "seq": 159,
+  "kind": "agent.ended",
+  "run": "sup-1",
+  "at": 1796047583.004605,
+  "time": "2026-11-30T14:06:23.004Z",
+  "detail": {
+   "agent": "sup-1/0.1",
+   "how": "finish"
+  }
+ },
+ {
+  "seq": 162,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047583.00717,
+  "time": "2026-11-30T14:06:23.007Z",
+  "detail": {
+   "agent": "sup-1",
+   "step": 4,
+   "from": "watch",
+   "to": "decide",
+   "life": "active",
+   "action": "join",
+   "ids": []
+  }
+ },
+ {
+  "seq": 165,
+  "kind": "step.committed",
+  "run": "sup-1",
+  "at": 1796047583.0103562,
+  "time": "2026-11-30T14:06:23.010Z",
+  "detail": {
+   "agent": "sup-1",
+   "step": 5,
+   "from": "decide",
+   "to": "decide",
+   "life": "terminating",
+   "action": "finish",
+   "ids": []
+  }
+ },
+ {
+  "seq": 166,
+  "kind": "agent.ended",
+  "run": "sup-1",
+  "at": 1796047583.0109417,
+  "time": "2026-11-30T14:06:23.010Z",
+  "detail": {
+   "agent": "sup-1",
+   "how": "finish"
+  }
+ },
+ {
+  "seq": 167,
+  "kind": "run.ended",
+  "run": "sup-1",
+  "at": 1796047583.0109417,
+  "time": "2026-11-30T14:06:23.010Z",
+  "detail": {
+   "status": "done"
+  }
+ }
+]

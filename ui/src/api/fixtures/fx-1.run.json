@@ -1,0 +1,120 @@
+{
+ "id": "fx-1",
+ "agent": "fx:parent@1.0.0",
+ "status": "running",
+ "created": 1796049269.4276428,
+ "updated": 1796049271.4403293,
+ "result": null,
+ "how": "none",
+ "agents": [
+  {
+   "id": "fx-1",
+   "parent": null,
+   "definition": "fx:parent@1.0.0",
+   "life": "active",
+   "state": "watch",
+   "step": 1,
+   "how": "none",
+   "result": null,
+   "data": {},
+   "input": {},
+   "pending": true,
+   "seq": 5,
+   "handled": 5,
+   "open": [],
+   "children": [
+    "fx-1/0.1",
+    "fx-1/0.2",
+    "fx-1/0.3"
+   ],
+   "labels": {
+    "kids": [
+     "fx-1/0.1",
+     "fx-1/0.2",
+     "fx-1/0.3"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  },
+  {
+   "id": "fx-1/0.1",
+   "parent": "fx-1",
+   "definition": "fx:failer@1.0.0",
+   "life": "done",
+   "state": "go",
+   "step": 1,
+   "how": "fail",
+   "result": {
+    "reason": "no"
+   },
+   "data": {},
+   "input": {},
+   "pending": false,
+   "seq": 2,
+   "handled": 1,
+   "open": [],
+   "children": [],
+   "labels": {},
+   "inbox": 0,
+   "fault": null
+  },
+  {
+   "id": "fx-1/0.2",
+   "parent": "fx-1",
+   "definition": "fx:waiter@1.0.0",
+   "life": "killed",
+   "state": "wait",
+   "step": 1,
+   "how": "signal",
+   "result": null,
+   "data": {},
+   "input": {},
+   "pending": false,
+   "seq": 3,
+   "handled": 2,
+   "open": [],
+   "children": [],
+   "labels": {
+    "t": [
+     "fx-1/0.2/0.1"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  },
+  {
+   "id": "fx-1/0.3",
+   "parent": "fx-1",
+   "definition": "fx:waiter@1.0.0",
+   "life": "done",
+   "state": "wait",
+   "step": 1,
+   "how": "signal",
+   "result": null,
+   "data": {},
+   "input": {},
+   "pending": false,
+   "seq": 3,
+   "handled": 2,
+   "open": [],
+   "children": [],
+   "labels": {
+    "t": [
+     "fx-1/0.3/0.1"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  }
+ ],
+ "promises": 5,
+ "attention": [],
+ "input": {},
+ "workspace": "ws-fx-1",
+ "definitions": [
+  "fx:failer@1.0.0",
+  "fx:parent@1.0.0",
+  "fx:waiter@1.0.0"
+ ]
+}

@@ -1,0 +1,31 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.status-word {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-subtle);
+}
+.dot-waiting {
+  background: var(--waiting);
+}
+.dot-danger {
+  background: var(--danger);
+}
+.dot-success {
+  background: var(--success);
+}
+.dot-hollow {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--ink-subtle);
+}

@@ -1,0 +1,390 @@
+[
+ {
+  "name": "demo:flaky",
+  "version": "1.0.0",
+  "start": "go",
+  "graph": {
+   "go": {
+    "to": [
+     "finish"
+    ],
+    "uses": {}
+   }
+  },
+  "imports": {},
+  "analysis": {
+   "unreachable": [],
+   "cannot_finish": [],
+   "edges": [
+    {
+     "from": "go",
+     "to": "finish"
+    }
+   ]
+  }
+ },
+ {
+  "name": "demo:helper",
+  "version": "1.0.0",
+  "start": "go",
+  "graph": {
+   "go": {
+    "to": [
+     "done"
+    ],
+    "uses": {
+     "job": 1
+    }
+   },
+   "done": {
+    "to": [
+     "finish",
+     "fail"
+    ],
+    "uses": {}
+   }
+  },
+  "imports": {
+   "job": {
+    "effect": "demo:job",
+    "range": "^1"
+   }
+  },
+  "analysis": {
+   "unreachable": [],
+   "cannot_finish": [],
+   "edges": [
+    {
+     "from": "done",
+     "to": "finish"
+    },
+    {
+     "from": "done",
+     "to": "fail"
+    },
+    {
+     "from": "go",
+     "to": "done"
+    }
+   ]
+  }
+ },
+ {
+  "name": "demo:payer",
+  "version": "1.0.0",
+  "start": "go",
+  "graph": {
+   "done": {
+    "to": [
+     "finish"
+    ],
+    "uses": {}
+   },
+   "go": {
+    "to": [
+     "done"
+    ],
+    "uses": {
+     "pay": 1
+    }
+   }
+  },
+  "imports": {
+   "pay": {
+    "effect": "demo:charge",
+    "range": "^1"
+   }
+  },
+  "analysis": {
+   "unreachable": [],
+   "cannot_finish": [],
+   "edges": [
+    {
+     "from": "done",
+     "to": "finish"
+    },
+    {
+     "from": "go",
+     "to": "done"
+    }
+   ]
+  }
+ },
+ {
+  "name": "demo:sleeper",
+  "version": "1.0.0",
+  "start": "sleep",
+  "graph": {
+   "sleep": {
+    "to": [
+     "wake"
+    ],
+    "uses": {}
+   },
+   "wake": {
+    "to": [
+     "finish"
+    ],
+    "uses": {}
+   }
+  },
+  "imports": {},
+  "analysis": {
+   "unreachable": [],
+   "cannot_finish": [],
+   "edges": [
+    {
+     "from": "sleep",
+     "to": "wake"
+    },
+    {
+     "from": "wake",
+     "to": "finish"
+    }
+   ]
+  }
+ },
+ {
+  "name": "demo:supervisor",
+  "version": "1.0.0",
+  "start": "start_jobs",
+  "graph": {
+   "start_jobs": {
+    "to": [
+     "arm"
+    ],
+    "uses": {
+     "worker": 8
+    }
+   },
+   "arm": {
+    "to": [
+     "watch"
+    ],
+    "uses": {}
+   },
+   "watch": {
+    "to": [
+     "decide",
+     "watch"
+    ],
+    "uses": {}
+   },
+   "decide": {
+    "to": [
+     "watch",
+     "finish"
+    ],
+    "uses": {
+     "worker": 8
+    }
+   }
+  },
+  "imports": {
+   "worker": {
+    "agent": "demo:worker",
+    "range": "^1"
+   }
+  },
+  "analysis": {
+   "unreachable": [],
+   "cannot_finish": [],
+   "edges": [
+    {
+     "from": "arm",
+     "to": "watch"
+    },
+    {
+     "from": "decide",
+     "to": "watch"
+    },
+    {
+     "from": "decide",
+     "to": "finish"
+    },
+    {
+     "from": "start_jobs",
+     "to": "arm"
+    },
+    {
+     "from": "watch",
+     "to": "decide"
+    },
+    {
+     "from": "watch",
+     "to": "watch"
+    }
+   ]
+  }
+ },
+ {
+  "name": "demo:worker",
+  "version": "1.0.0",
+  "start": "go",
+  "graph": {
+   "go": {
+    "to": [
+     "parts"
+    ],
+    "uses": {
+     "job": 1
+    }
+   },
+   "parts": {
+    "to": [
+     "gather"
+    ],
+    "uses": {
+     "helper": 4
+    }
+   },
+   "gather": {
+    "to": [
+     "finish",
+     "fail"
+    ],
+    "uses": {}
+   }
+  },
+  "imports": {
+   "helper": {
+    "agent": "demo:helper",
+    "range": "^1"
+   },
+   "job": {
+    "effect": "demo:job",
+    "range": "^1"
+   }
+  },
+  "analysis": {
+   "unreachable": [],
+   "cannot_finish": [],
+   "edges": [
+    {
+     "from": "gather",
+     "to": "finish"
+    },
+    {
+     "from": "gather",
+     "to": "fail"
+    },
+    {
+     "from": "go",
+     "to": "parts"
+    },
+    {
+     "from": "parts",
+     "to": "gather"
+    }
+   ]
+  }
+ },
+ {
+  "name": "quickstart:add",
+  "version": "1.0.0",
+  "start": "add",
+  "graph": {
+   "add": {
+    "to": [
+     "done"
+    ],
+    "uses": {
+     "plus": 1
+    }
+   },
+   "done": {
+    "to": [
+     "finish"
+    ],
+    "uses": {}
+   }
+  },
+  "imports": {
+   "plus": {
+    "effect": "math:add",
+    "range": "^1"
+   }
+  },
+  "analysis": {
+   "unreachable": [],
+   "cannot_finish": [],
+   "edges": [
+    {
+     "from": "add",
+     "to": "done"
+    },
+    {
+     "from": "done",
+     "to": "finish"
+    }
+   ]
+  }
+ },
+ {
+  "name": "quickstart:total",
+  "version": "1.0.0",
+  "start": "split",
+  "graph": {
+   "split": {
+    "to": [
+     "gather"
+    ],
+    "uses": {
+     "adder": 2
+    }
+   },
+   "gather": {
+    "to": [
+     "scale"
+    ],
+    "uses": {}
+   },
+   "scale": {
+    "to": [
+     "multiply"
+    ],
+    "uses": {
+     "ask": 1
+    }
+   },
+   "multiply": {
+    "to": [
+     "finish"
+    ],
+    "uses": {}
+   }
+  },
+  "imports": {
+   "adder": {
+    "agent": "quickstart:add",
+    "range": "^1"
+   },
+   "ask": {
+    "effect": "human:ask",
+    "range": "^1"
+   }
+  },
+  "analysis": {
+   "unreachable": [],
+   "cannot_finish": [],
+   "edges": [
+    {
+     "from": "gather",
+     "to": "scale"
+    },
+    {
+     "from": "multiply",
+     "to": "finish"
+    },
+    {
+     "from": "scale",
+     "to": "multiply"
+    },
+    {
+     "from": "split",
+     "to": "gather"
+    }
+   ]
+  }
+ }
+]

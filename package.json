@@ -1,0 +1,30 @@
+{
+  "name": "entelia-app",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The entelia app: a desktop application and a server pod for the entelia engine",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "ui",
+    "server",
+    "desktop"
+  ],
+  "scripts": {
+    "build": "npm run build -w ui",
+    "typecheck": "tsc -p ui && tsc -p server && tsc -p desktop && tsc -p tests",
+    "test": "npm test -w server && npm test -w ui && npm test -w desktop",
+    "e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "shots": "node scripts/screenshots.mjs",
+    "dev": "npm run dev -w ui",
+    "desktop": "npm run build -w ui && npm start -w desktop"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

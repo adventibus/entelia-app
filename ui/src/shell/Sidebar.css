@@ -1,0 +1,114 @@
+.sidebar {
+  flex: none;
+  width: var(--sidebar);
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-3);
+  border-right: 1px solid var(--line);
+  background: var(--frame);
+  color: var(--frame-ink);
+}
+.sidebar-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 30;
+  box-shadow: var(--shadow-modal);
+  transition:
+    transform 220ms var(--ease-drawer),
+    visibility 0ms;
+}
+.sidebar-closed {
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform 180ms var(--ease-out),
+    visibility 0ms 180ms;
+}
+.sidebar-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 29;
+  background: var(--backdrop);
+  transition: opacity 220ms var(--ease-drawer);
+}
+.sidebar-scrim-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-overlay,
+  .sidebar-closed {
+    transform: none;
+    transition:
+      opacity 150ms ease,
+      visibility 0ms 150ms;
+  }
+  .sidebar-closed {
+    opacity: 0;
+  }
+}
+.engine-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 var(--space-2);
+}
+.traffic-lights .engine-header {
+  margin-top: 28px;
+}
+.engine-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-md);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.engine-text {
+  min-width: 0;
+}
+.engine-name {
+  font: var(--text-headline);
+  color: var(--frame-ink-strong);
+}
+.engine-version {
+  font-weight: 400;
+  color: var(--frame-muted);
+}
+.sidebar-group {
+  margin-top: var(--space-3);
+}
+.sidebar-heading {
+  padding: 0 var(--space-2) 2px;
+  font: var(--text-label);
+  color: var(--frame-muted);
+}
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--row-nav);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--frame-ink);
+  cursor: default;
+}
+.sidebar-item svg {
+  flex: none;
+  color: var(--accent);
+}
+.sidebar-item[aria-current="page"] {
+  background: var(--frame-active);
+}
+.sidebar-count {
+  margin-left: auto;
+  font: var(--text-callout);
+  font-weight: 500;
+  color: var(--frame-muted);
+}

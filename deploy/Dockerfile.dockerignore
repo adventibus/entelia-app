@@ -1,0 +1,8 @@
+**/node_modules
+ui/dist
+desktop/dist
+desktop/resources
+shots
+demos
+test-results
+.git

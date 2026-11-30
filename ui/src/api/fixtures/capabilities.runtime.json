@@ -1,0 +1,26 @@
+{
+ "engine": "entelia-engine",
+ "engine_version": "0.0.1",
+ "api_version": "1",
+ "protocol": [
+  "1"
+ ],
+ "store": "sqlite",
+ "workspace": {
+  "provider": "fs",
+  "methods": [
+   "path"
+  ]
+ },
+ "runtime": {
+  "url": "http://127.0.0.1:18799"
+ },
+ "capabilities": {
+  "events": true,
+  "compile": true,
+  "worker_registration": true,
+  "workspace_management": false,
+  "tokens": false,
+  "process_management": true
+ }
+}

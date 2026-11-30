@@ -1,0 +1,113 @@
+{
+ "id": "job-1",
+ "agent": "quickstart:total@1.0.0",
+ "status": "attention",
+ "created": 1796047582.9410558,
+ "updated": 1796047582.9795723,
+ "result": null,
+ "how": "none",
+ "agents": [
+  {
+   "id": "job-1",
+   "parent": null,
+   "definition": "quickstart:total@1.0.0",
+   "life": "active",
+   "state": "multiply",
+   "step": 3,
+   "how": "none",
+   "result": null,
+   "data": {
+    "sum": 10
+   },
+   "input": {},
+   "pending": true,
+   "seq": 6,
+   "handled": 6,
+   "open": [
+    "job-1/2.1"
+   ],
+   "children": [
+    "job-1/0.1",
+    "job-1/0.2"
+   ],
+   "labels": {
+    "factor": [
+     "job-1/2.1"
+    ],
+    "parts": [
+     "job-1/0.1",
+     "job-1/0.2"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  },
+  {
+   "id": "job-1/0.1",
+   "parent": "job-1",
+   "definition": "quickstart:add@1.0.0",
+   "life": "done",
+   "state": "done",
+   "step": 2,
+   "how": "finish",
+   "result": 3,
+   "data": {},
+   "input": {
+    "a": 1,
+    "b": 2
+   },
+   "pending": false,
+   "seq": 4,
+   "handled": 3,
+   "open": [],
+   "children": [],
+   "labels": {
+    "sum": [
+     "job-1/0.1/0.1"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  },
+  {
+   "id": "job-1/0.2",
+   "parent": "job-1",
+   "definition": "quickstart:add@1.0.0",
+   "life": "done",
+   "state": "done",
+   "step": 2,
+   "how": "finish",
+   "result": 7,
+   "data": {},
+   "input": {
+    "a": 3,
+    "b": 4
+   },
+   "pending": false,
+   "seq": 4,
+   "handled": 3,
+   "open": [],
+   "children": [],
+   "labels": {
+    "sum": [
+     "job-1/0.2/0.1"
+    ]
+   },
+   "inbox": 0,
+   "fault": null
+  }
+ ],
+ "promises": 5,
+ "attention": [
+  {
+   "kind": "task",
+   "invocation": "job-1/2.1"
+  }
+ ],
+ "input": {},
+ "workspace": "ws-job-1",
+ "definitions": [
+  "quickstart:add@1.0.0",
+  "quickstart:total@1.0.0"
+ ]
+}

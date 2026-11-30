@@ -1,0 +1,17 @@
+/* Motion tokens. All motion is a CSS transition on transform or opacity; keyboard-opened surfaces carry
+   [data-instant] and appear without animation. Each component's stylesheet carries its own reduced-motion variant: a short fade, no movement. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --press: 160ms;
+  --backdrop: rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --backdrop: rgba(0, 0, 0, 0.4);
+  }
+}
+[data-instant],
+[data-instant]::backdrop {
+  transition-duration: 0ms !important;
+}

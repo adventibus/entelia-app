@@ -1,0 +1,220 @@
+[
+ {
+  "seq": 16,
+  "kind": "run.started",
+  "run": "job-1",
+  "at": 1796047582.9410558,
+  "time": "2026-11-30T14:06:22.941Z",
+  "detail": {
+   "agent": "quickstart:total@1.0.0"
+  }
+ },
+ {
+  "seq": 19,
+  "kind": "step.committed",
+  "run": "job-1",
+  "at": 1796047582.9439588,
+  "time": "2026-11-30T14:06:22.943Z",
+  "detail": {
+   "agent": "job-1",
+   "step": 0,
+   "from": "split",
+   "to": "gather",
+   "life": "active",
+   "action": "spawn",
+   "ids": [
+    "job-1/0.1",
+    "job-1/0.2"
+   ]
+  }
+ },
+ {
+  "seq": 29,
+  "kind": "step.pending",
+  "run": "job-1",
+  "at": 1796047582.9472501,
+  "time": "2026-11-30T14:06:22.947Z",
+  "detail": {
+   "agent": "job-1",
+   "step": 1
+  }
+ },
+ {
+  "seq": 33,
+  "kind": "step.committed",
+  "run": "job-1",
+  "at": 1796047582.949418,
+  "time": "2026-11-30T14:06:22.949Z",
+  "detail": {
+   "agent": "job-1/0.1",
+   "step": 0,
+   "from": "add",
+   "to": "done",
+   "life": "active",
+   "action": "emit",
+   "ids": [
+    "job-1/0.1/0.1"
+   ]
+  }
+ },
+ {
+  "seq": 34,
+  "kind": "step.committed",
+  "run": "job-1",
+  "at": 1796047582.949556,
+  "time": "2026-11-30T14:06:22.949Z",
+  "detail": {
+   "agent": "job-1/0.2",
+   "step": 0,
+   "from": "add",
+   "to": "done",
+   "life": "active",
+   "action": "emit",
+   "ids": [
+    "job-1/0.2/0.1"
+   ]
+  }
+ },
+ {
+  "seq": 51,
+  "kind": "step.pending",
+  "run": "job-1",
+  "at": 1796047582.9543748,
+  "time": "2026-11-30T14:06:22.954Z",
+  "detail": {
+   "agent": "job-1/0.1",
+   "step": 1
+  }
+ },
+ {
+  "seq": 52,
+  "kind": "step.pending",
+  "run": "job-1",
+  "at": 1796047582.9544594,
+  "time": "2026-11-30T14:06:22.954Z",
+  "detail": {
+   "agent": "job-1/0.2",
+   "step": 1
+  }
+ },
+ {
+  "seq": 62,
+  "kind": "step.committed",
+  "run": "job-1",
+  "at": 1796047582.9582148,
+  "time": "2026-11-30T14:06:22.958Z",
+  "detail": {
+   "agent": "job-1/0.1",
+   "step": 1,
+   "from": "done",
+   "to": "done",
+   "life": "terminating",
+   "action": "finish",
+   "ids": []
+  }
+ },
+ {
+  "seq": 65,
+  "kind": "agent.ended",
+  "run": "job-1",
+  "at": 1796047582.9590797,
+  "time": "2026-11-30T14:06:22.959Z",
+  "detail": {
+   "agent": "job-1/0.1",
+   "how": "finish"
+  }
+ },
+ {
+  "seq": 73,
+  "kind": "step.committed",
+  "run": "job-1",
+  "at": 1796047582.9622123,
+  "time": "2026-11-30T14:06:22.962Z",
+  "detail": {
+   "agent": "job-1/0.2",
+   "step": 1,
+   "from": "done",
+   "to": "done",
+   "life": "terminating",
+   "action": "finish",
+   "ids": []
+  }
+ },
+ {
+  "seq": 75,
+  "kind": "agent.ended",
+  "run": "job-1",
+  "at": 1796047582.963138,
+  "time": "2026-11-30T14:06:22.963Z",
+  "detail": {
+   "agent": "job-1/0.2",
+   "how": "finish"
+  }
+ },
+ {
+  "seq": 76,
+  "kind": "step.pending",
+  "run": "job-1",
+  "at": 1796047582.963767,
+  "time": "2026-11-30T14:06:22.963Z",
+  "detail": {
+   "agent": "job-1",
+   "step": 1
+  }
+ },
+ {
+  "seq": 86,
+  "kind": "step.committed",
+  "run": "job-1",
+  "at": 1796047582.9681058,
+  "time": "2026-11-30T14:06:22.968Z",
+  "detail": {
+   "agent": "job-1",
+   "step": 1,
+   "from": "gather",
+   "to": "scale",
+   "life": "active",
+   "action": "join",
+   "ids": []
+  }
+ },
+ {
+  "seq": 100,
+  "kind": "step.committed",
+  "run": "job-1",
+  "at": 1796047582.9736362,
+  "time": "2026-11-30T14:06:22.973Z",
+  "detail": {
+   "agent": "job-1",
+   "step": 2,
+   "from": "scale",
+   "to": "multiply",
+   "life": "active",
+   "action": "emit",
+   "ids": [
+    "job-1/2.1"
+   ]
+  }
+ },
+ {
+  "seq": 102,
+  "kind": "task.opened",
+  "run": "job-1",
+  "at": 1796047582.9742436,
+  "time": "2026-11-30T14:06:22.974Z",
+  "detail": {
+   "invocation": "job-1/2.1"
+  }
+ },
+ {
+  "seq": 116,
+  "kind": "step.pending",
+  "run": "job-1",
+  "at": 1796047582.9795723,
+  "time": "2026-11-30T14:06:22.979Z",
+  "detail": {
+   "agent": "job-1",
+   "step": 3
+  }
+ }
+]

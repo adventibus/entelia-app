@@ -1,0 +1,69 @@
+/* No transitions: the command menu is a keyboard surface. */
+.command-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--backdrop);
+}
+.command {
+  position: fixed;
+  top: 12vh;
+  left: 0;
+  right: 0;
+  z-index: 71;
+  width: min(560px, calc(100vw - 32px));
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-modal);
+  outline: 0;
+}
+.command-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  outline: 0;
+  background: transparent;
+  font: var(--text-heading);
+  font-weight: 400;
+}
+.command-list {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+.command-empty {
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--ink-subtle);
+}
+.command [cmdk-group-heading] {
+  padding: var(--space-2) var(--space-2) 4px;
+  font: var(--text-label);
+  color: var(--ink-muted);
+}
+.command [cmdk-item] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+.command [cmdk-item][data-selected="true"] {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.command-detail {
+  margin-left: auto;
+  flex: none;
+  font: var(--text-caption);
+  color: var(--ink-subtle);
+}
+.command [cmdk-item][data-selected="true"] .command-detail {
+  color: var(--on-accent);
+}

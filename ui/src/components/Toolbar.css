@@ -1,0 +1,94 @@
+.toolbar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 52px;
+  padding: 0 var(--space-3);
+  background: var(--surface);
+  min-width: 0;
+}
+.toolbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--line);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.toolbar-scrolled::after {
+  opacity: 1;
+}
+.toolbar-lead {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.toolbar-title {
+  min-width: 0;
+}
+.toolbar-title h1 {
+  font: var(--text-headline);
+}
+.toolbar-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font: var(--text-caption);
+  color: var(--ink-subtle);
+}
+.toolbar-center {
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+.toolbar-trail {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.toolbar:not(:has(.toolbar-center)) .toolbar-trail {
+  flex: none;
+}
+/* A narrow column moves the segmented control to its own row under the title (compact width). */
+.column {
+  container-type: inline-size;
+}
+@container (max-width: 660px) {
+  .toolbar:has(.toolbar-center) {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 52px;
+    row-gap: 0;
+  }
+  .toolbar:has(.toolbar-center) .toolbar-lead,
+  .toolbar:has(.toolbar-center) .toolbar-trail {
+    height: 52px;
+  }
+  .toolbar:has(.toolbar-center) .toolbar-lead {
+    flex: 1 1 0;
+  }
+  .toolbar:has(.toolbar-center) .toolbar-trail {
+    flex: none;
+  }
+  .toolbar-center {
+    order: 3;
+    flex: 1 0 100%;
+    padding-bottom: var(--space-2);
+  }
+  .toolbar-center .segmented {
+    width: 100%;
+  }
+}

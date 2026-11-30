@@ -1,0 +1,12 @@
+{
+  "name": "@entelia-app/server",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Serves the entelia app's UI and proxies /api to the engine",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test test/*.test.js"
+  }
+}

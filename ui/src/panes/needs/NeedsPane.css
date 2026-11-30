@@ -1,0 +1,105 @@
+.needs-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-2);
+  outline: 0;
+}
+.needs-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px var(--space-2);
+  border-radius: var(--radius-md);
+}
+.needs-row-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.needs-row-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.needs-row-selected {
+  background: var(--surface-select);
+}
+.needs-list:focus-within .needs-row-selected {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.needs-list:focus-within .needs-row-selected .meta,
+.needs-list:focus-within .needs-row-selected .needs-row-text {
+  color: var(--on-accent);
+}
+.needs-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: 680px;
+}
+.needs-kind {
+  font: var(--text-label);
+  color: var(--ink-muted);
+}
+.needs-title {
+  font: var(--text-title);
+  overflow-wrap: anywhere;
+}
+.needs-facts {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.needs-answer {
+  display: flex;
+  justify-content: flex-end;
+}
+.needs-answer .answer {
+  width: min(100%, 360px);
+}
+.needs-choices {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.needs-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.needs-choice:first-child {
+  border-top: 0;
+}
+.needs-choice p {
+  color: var(--ink-muted);
+}
+.needs-choice b {
+  display: block;
+  color: var(--ink);
+}
+@media (max-width: 759px) {
+  .needs-choice {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.fact-with-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.needs-row .needs-row-fault {
+  color: var(--danger);
+}

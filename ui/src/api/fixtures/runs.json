@@ -1,0 +1,17 @@
+{
+ "items": [
+  {
+   "id": "fx-1",
+   "agent": "fx:parent@1.0.0",
+   "status": "running",
+   "created": 1796049269.4276428,
+   "updated": 1796049271.4403293,
+   "result": null,
+   "how": "none",
+   "agents": 4,
+   "promises": 5,
+   "attention": []
+  }
+ ],
+ "next": null
+}

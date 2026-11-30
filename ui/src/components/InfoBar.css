@@ -1,0 +1,21 @@
+.info-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 6px var(--space-3);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.info-bar-icon {
+  flex: none;
+  color: var(--waiting);
+}
+.info-bar-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
