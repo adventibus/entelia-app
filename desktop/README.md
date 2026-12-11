@@ -2,7 +2,7 @@
 
 The personal distribution of Entelia.
 
-Entelia on one machine: the Electron shell around the `entelia-app` bundle, a local supervisor
+Entelia on one machine: the Electron shell around the `web/` bundle, a local supervisor
 for the Engine (`entelia-server`) and the Worker pools, and an offline installer.
 
 - **Self-contained:** the installer bundles a standalone Python, `uv`, a wheelhouse, the SEL
