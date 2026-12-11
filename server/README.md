@@ -13,6 +13,6 @@ provider (Keycloak), object storage, OpenSandbox, a Vault-compatible credential 
   name `entelia-server`.
 - Inference is outside Entelia: model servers behind an OpenAI-compatible API, or hosted models.
 - Packaging, configuration and integration tests, little code. Each release of `entelia-app`
-  records the exact verified combination for this deployment in `lock/` in its lock manifest.
+  records the exact verified combination in `release.lock` (`docs/`).
 
 Work starts in M2-F (runtime profiles).
