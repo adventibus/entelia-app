@@ -38,5 +38,6 @@ Boundaries between the repositories: [`entelia` `docs/plans/platform-design.md` 
 
 ## Status
 
-Created 2026-12-11. No code yet, no release: work stays on `develop`. First production target: the
-desktop app on Linux, macOS and Windows — [`docs/plans/desktop-production.md`](docs/plans/desktop-production.md).
+Created 2026-12-11. No code yet, no release: work stays on `develop`. Production plan, for the desktop
+and server profiles: [`docs/plans/production.md`](docs/plans/production.md); the desktop, the first
+profile to be released: [`docs/plans/desktop-production.md`](docs/plans/desktop-production.md).
