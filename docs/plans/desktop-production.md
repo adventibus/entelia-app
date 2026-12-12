@@ -1,6 +1,6 @@
 # First production release: the Entelia desktop app
 
-**Status:** plan, 2026-12-12. Goal set by the user: a production-level desktop app.
+**Status:** plan, 2026-12-12, for the user's end-to-end check; implementation starts after it. Goal set by the user: a production-level desktop app.
 Decided: **Linux, macOS and Windows** at first release; **inference configured by the user** (an
 Anthropic key, or an OpenAI-compatible endpoint such as a local vLLM or Ollama), nothing bundled.
 Nothing here is implemented yet; this repository has no code.
@@ -55,18 +55,67 @@ Sandbox is unavailable or runs on the host with explicit approval. It never fall
 for notarization; a Windows code-signing certificate), and a Mac and a Windows machine, or CI
 runners, for builds and the hand tests that CLAUDE.md requires before every release.
 
-## 4. Phases
+## 4. The plan, in order
 
-The order follows the dependencies; P4 and P5 can start once the User API they use is fixed.
+Every step lands on the working branches with its tests; nothing goes to `main` and nothing is
+released without the CLAUDE.md quality checks and the user's explicit "release". **Order:** A → B →
+C → D → E → F. A step starts only when the one before it is done and green: the product is built on
+a finished SEL, not beside it. State on 2026-12-12: A1 is partly done (`entelia-sel` `8ded0e5` and
+the Session work in progress); everything after it is not started. The parked desktop runtime
+(`feature/desktop-app`, `40575c6`) is reused in E.
 
-| Phase | Work | Where |
+### A. SEL construction and conformance (P1)
+
+| Step | Delivers | Done when |
 |---|---|---|
-| **P1 Construction foundation** | R2 (done) and R3–R5: SEL `Std` split into fragments; every standard program with declared graphs; F1, F4 fixed; conformance D–H, H_NR enforced or the non-repeatable effects limited | `entelia`, `entelia-sel` |
-| **P2 General Agent** | M2-C0 construction spec; C1 Workspace initialization; C2 Skills; C3 Context and compaction; C4 discovery of native, package and MCP tools; C5 conversations, subagents, Stop; limits (steps, concurrent calls, tokens, time) | `entelia-sel` |
-| **P3 Backends** | Model against real APIs (Anthropic, OpenAI-compatible): usage, rate limits, errors, and the cost of re-running a read. Workspace: local folder with stable identity, durability, versioning, no symlink or path escapes on all three OSes. Sandbox: runtime lifecycle, Workspace attachment, per-OS runtime. MCP: stdio and Streamable HTTP, negotiation, schemas, structured results, credentials, OAuth, reconnection. Auth: local OIDC, scoped credentials | `entelia-sel` |
-| **P4 Product API and UI** | User API: sessions, conversations, tasks, interaction, Workspace files, Skills, Models, tools and MCP, artifacts. The gateway keeps no Agent state of its own: what the UI shows comes from the User executor's committed data. Streamed Model output is marked as not yet committed, and the UI re-reads after a restore. Screens: conversations, task view, approvals, files, settings (models, MCP, skills, packages) | `entelia-sel` (API), `entelia-app/ui` |
-| **P5 Distributable system** | Per-OS builds of the Engine and the bundled Python; Worker Package installer (trusted packages, one environment each, versions, restore compatibility); `release.lock`; supervisor; first-run bootstrap from a minimal `M0` by ordinary execution; data folder, backup, update | `entelia-app/desktop`, `common/` |
-| **P6 Qualification** | The release checklist (§5) on clean machines of each OS; security review; long-workload measurement (journal bytes, state size, replay time); failure and restore drills; upgrade from the previous build | all |
+| A1 R3 | Every standard program built from fragments with declared graphs; `Std` deleted. Session Provider (keyed sessions) and User Session (keyed requests and prompts); Registry (table, members, keyed migrations); Provider (keyed record); Admin; the Tools on one shared record with per-class edges; Interaction on the record and its own prompt graph, not `ToolService`; the present Agent moved onto fragments unchanged in behaviour (it is replaced in B) | no `Std` subclass left; each program's `describe()` reviewed |
+| A2 R4 | Per program: control, keyed machines, invariants, rest condition and external hypotheses written in `programs.md`; `translate`-level construction tests: admission reserves, replies in any order, refused, uncertain and late replies, stray and malformed messages, Worker replacement | the tests exist for all 12 programs and pass |
+| A3 R5 | Conformance D–H: TableGranted strict and `U` a member of `R`; targets checked by their initialization contract; contract-driven checkers; the SEL-21 premise checker; `docs/verification/conformance.md` with every property marked enforced, trusted assumption, external hypothesis or outstanding. H_NR per decision 1 | the checkers run in every end-to-end test; no property is unclassified |
+| A4 | Descriptors without SEL's internal fields, so a package's descriptor does not change when SEL does | `acme.echo.json` stable across an internal-field change |
+
+### B. The General Agent (P2, M2-C)
+
+| Step | Delivers | Done when |
+|---|---|---|
+| B0 | `docs/spec/agent.md`: the Agent as one C9 program with subgraphs (environment, discovery, context, reasoning, invocation, delegation, recovery, ending), its base graph and refinement, reviewed by you before code | approved |
+| B1 | Initialization: registry, required Workspace, Model; `InitReady`; recovery at every boundary | Worker killed at each boundary: it resumes, no inference before ready |
+| B2 | Skills from the Workspace with progressive disclosure | many installed skills, only metadata in prompts, one loaded on use |
+| B3 | Context: bounded working state, transcript as append-only Workspace data, compaction as its own commits | a 200-turn conversation keeps state and requests bounded; transcript readable |
+| B4 | Tool discovery: native, package and MCP tools by description and schema, several calls outstanding (keyed by purpose); basic dynamic MCP | a newly connected MCP server's tools used with no hardcoded names |
+| B5 | Conversations (per decision 2), subagents with narrowed authority, Stop, limits (steps, concurrent calls, tokens, time) | follow-up messages, Stop mid-task, a subagent's result, each recovered after a kill |
+
+### C. Backends (P3)
+
+| Step | Delivers | Done when |
+|---|---|---|
+| C1 Model | Anthropic and OpenAI-compatible against real services: token usage recorded, rate limits and errors mapped, re-running a read counted as cost | a real-key smoke test on each driver (a key you provide) |
+| C2 Workspace | Local folder: stable identity, durable writes, versions for transcripts and artifacts, no escape by symlink, `..`, case, drive letters or reserved names on any OS; upload and download | the path-escape suite passes on Linux, macOS and Windows |
+| C3 Sandbox | Runtime lifecycle (provision, attach scoped Workspace, run, recover, dispose); Linux: bubblewrap, else a container runtime; macOS and Windows: a container runtime (Docker Desktop or Podman; WSL2 on Windows); host execution only with per-session approval | the same files seen by Workspace and Sandbox; refused cleanly without a runtime |
+| C4 MCP | stdio and Streamable HTTP, protocol negotiation, schemas, structured results, configured credentials, OAuth (per decision 4), reconnection | a public MCP server and a local stdio server used by the Agent |
+| C5 Auth | Local identity for the one desktop user; scoped credentials with issuer, resource, scope and expiry | secrets never in states, journal or logs (checked by scan) |
+
+### D. User API and UI (P4)
+
+| Step | Delivers | Done when |
+|---|---|---|
+| D1 User API | Gateway additions, all read from `U`'s committed data: list sessions and conversations; history of a conversation (messages and results); send a follow-up; Stop; prompts and approvals; Workspace files; settings for models, MCP servers, skills and packages. Streamed model output is marked as not yet committed | API tests in `entelia-sel` |
+| D2 UI (`ui/`) | First-run settings (model provider and key); conversations; task progress; approvals; files; settings; clear errors | Playwright tests of each screen against a real local system |
+
+### E. Distribution (P5)
+
+| Step | Delivers | Done when |
+|---|---|---|
+| E1 | The Electron shell on the parked runtime: one window, the local token kept in the main process, IPC bridge, single instance, quit stops everything | runs on Linux from a development checkout |
+| E2 | Per-OS builds: `entelia-server` for Linux x86_64, macOS arm64 and x86_64, Windows x86_64; a standalone Python with the SEL packages and `entelia_local`; on Windows a Job Object so no child outlives the app | builds produced by CI (decision 3) |
+| E3 | Installers: AppImage and `.deb`; signed and notarized `.dmg`; signed NSIS | install, run, uninstall on clean machines |
+| E4 | Trusted Worker Package installer (one environment per package, versions, restore compatibility); `release.lock`; in-app update; backup and restore of the home folder | a package added and used; an update keeps data |
+
+### F. Qualification (P6)
+
+The release checklist (§5) on clean Linux, macOS and Windows machines; a long-workload
+measurement (journal bytes per commit, state size, replay time); a security review; failure
+drills (Engine, Worker, app killed mid-task); an upgrade from the previous build. Results go to
+you, and a release happens only on your explicit "release".
 
 ## 5. Release checklist
 
@@ -106,3 +155,19 @@ the product as a whole.
   uncertain outcome. Documenting the race does not count as enforcement.
 - **Journal growth** is measured in P6 (`entelia` `docs/plans/journal-storage.md`). Delta encoding
   is required only if the measurement needs it.
+
+## 7. Decisions needed before implementation
+
+1. **H_NR (non-repeatable effects: Sandbox runs, MCP tools without honoured keys).** The revoke/start
+   race cannot be closed by SEL alone. Recommended for the first release: such effects need the
+   user's approval, and an uncertain outcome is always shown, never retried. The alternative is an
+   Engine fencing change before release.
+2. **Conversations.** Recommended: one long-lived Agent per conversation, receiving follow-up
+   messages (needed for context, compaction and Stop). Today each task gets a new Agent.
+3. **CI for macOS and Windows builds.** CI is disabled for cost; E2 needs macOS and Windows runners
+   (GitHub Actions, or your own machines).
+4. **MCP OAuth in the first release** (needed for most remote MCP servers), or configured
+   credentials only at first.
+5. **S3 Workspace**: not needed on the desktop; recommended to defer it to the server profile.
+6. **What only you can provide:** an Apple Developer ID, a Windows code-signing certificate, Mac
+   and Windows test machines (or runners), and API keys for the real-service checks.
