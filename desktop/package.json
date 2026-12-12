@@ -1,0 +1,16 @@
+{
+  "name": "entelia-desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Entelia desktop app: the agent system on this machine",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "playwright-core": "1.57.0"
+  }
+}

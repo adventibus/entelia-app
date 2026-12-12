@@ -1,22 +1,17 @@
-# Desktop deployment (`desktop/`)
+# desktop/
 
-```
-desktop/{electron,supervisor,runtime-bundle,packaging}/
-```
+**Status: parked, work in progress (2026-12-12).** The first production target is the desktop app
+(`docs/plans/desktop-production.md`), but its phases P1–P3 (SEL construction and conformance, the
+General Agent, the backends) come first. Work here resumes at P4/P5.
 
-Entelia on one machine: the Electron shell around the `ui/` bundle, a local supervisor
-for the Engine (`entelia-server`) and the Worker pools, and an offline installer.
+What exists:
 
-- **Self-contained:** the installer bundles a standalone Python, `uv`, a wheelhouse, the SEL
-  packages, skills and system definitions; offline package bundles (`.entpkg`); one virtual
-  environment per dependency set; the application directory separate from user data; old
-  runtimes and packages kept for restore.
-- **Offline install is not offline inference.** Inference is outside Entelia: a model server
-  (llama.cpp, vLLM, Ollama, …) behind an OpenAI-compatible API, or a hosted model; the Model Tool
-  is only a client.
-- Identity: a small local OIDC provider. Credentials in the OS keychain.
-- Packaging, configuration and integration tests, little code. Each release of `entelia-app`
-  records the exact verified combination in `release.lock` (`docs/`) (component versions, artifact hashes, OS and architecture, Python
-  ABI) in its lock manifest.
+- `../common/runtime` (`entelia_local`): the local runtime. It starts the Engine, the SEL Worker
+  pools and the gateway, and bootstraps the standard system from `M0` on the first run. Checked by
+  hand on Linux: a first run, a restart that keeps the sessions, and a task answered by an
+  OpenAI-compatible endpoint the user configured.
+- `src/paths.js`, `src/runtime-process.js`: where the parts are (packaged or development), and the
+  supervisor of the runtime (process group, backoff). Not yet wired into an Electron window.
 
-Work starts in M2.5; acceptance runs on clean machines.
+Known gaps for P5: Windows needs a Job Object so the runtime's children cannot outlive it, a
+bundled Python, and per-OS Engine builds.
