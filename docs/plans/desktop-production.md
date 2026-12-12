@@ -1,7 +1,8 @@
 # Desktop profile of the production plan
 
-**Status:** approved 2026-12-12 as the desktop part of `production.md`, which holds the common
-plan (A–F), the decisions and the production-wide criteria. This file adds only what is specific
+**Status:** approved 2026-12-12 as a deployment plan of Phase II of `production.md`, subordinate to
+the Phase I system-readiness gate; it starts only after that gate. `production.md` holds the
+system plan, the decisions and the production-wide criteria. This file adds only what is specific
 to the desktop: its scope, architecture, per-OS matrix and release checklist. The desktop is the
 first profile to be released; it does not set the scope of Entelia. Decided: **Linux, macOS and
 Windows**; **inference configured by the user**, nothing bundled.
@@ -59,7 +60,9 @@ runners, for builds and the hand tests that CLAUDE.md requires before every rele
 
 ## 4. Plan
 
-The order and steps are in `production.md` §3; the desktop shell and installers are E1 there.
+After the Phase I gate of `production.md`: the Electron shell on the parked local runtime, per-OS
+builds of the Engine and a bundled Python, signed installers, the shared UI, then this profile's
+qualification (§5).
 
 ## 5. Release checklist
 
@@ -92,7 +95,7 @@ the product as a whole.
 - **Worker trust.** The Engine has one Worker token; a Worker's `classes` filter what it is offered
   but do not restrict it. Any process with the token can acquire any executor. On a single-user
   desktop, every Worker is started by the app from trusted packages, and the token stays in the
-  user-data folder. Per-Worker credentials scoped to types are step A5 of `production.md`.
+  user-data folder. Per-Worker credentials scoped to types are step A5 of `production.md` (Phase I).
 - **H_NR revoke race.** Non-repeatable effects (Sandbox runs, MCP tools without honoured keys)
   follow decision 1 of `production.md`: supported operating conditions stated and enforced, paths
   that cannot meet SEL4 restricted. Documenting the race does not count as enforcement.

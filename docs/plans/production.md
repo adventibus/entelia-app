@@ -1,21 +1,32 @@
 # Entelia production plan
 
-**Status:** approved 2026-12-12 (order A → B → C → D → E → F), with the decisions in §6.
-Approval of this plan is not approval to release; a release needs the qualification results (F)
-and the user's explicit "release".
+**Status:** approved 2026-12-12; restructured the same day into Phase I (the system, A–E) and
+Phase II (packaging), at the user's direction. Decisions in §7.
+Approval of this plan is not approval to release; a release needs the qualification results (Phase I gate, then the profile's)
+and the user's explicit "release". Immediate priority: A (SEL construction and conformance);
+applications and packaging stay parked until the Phase I gate.
 
 ## 1. Goal
 
-A production-grade Entelia execution platform and, on it, the generalized SEL Agent System,
-deployed on a desktop and on servers. **Desktop is one deployment profile, the first to be
-released; it is not the boundary of the design.** The architecture and the completion criteria
-are production-wide.
+**A complete, production-grade Entelia system**: the Engine, the SDK, the Worker Package ecosystem,
+the SEL programs, the General Agent and real backend integrations, qualified independently of any
+user interface or packaging. Desktop apps, standalone distributions and Helm charts are ways of
+delivering that system; they do not prove its quality and do not shape its architecture.
+
+Two phases, each with an explicit completion gate:
+
+- **Phase I — system production readiness** (A–E, §3): qualified with CLI clients, APIs,
+  integration tests and the existing Console; no new user application is needed.
+- **Phase II — product packaging and deployment** (§4), only after the Phase I gate:
 
 | Profile | For | Plan |
 |---|---|---|
 | Desktop | one person, Linux, macOS and Windows | `desktop-production.md` |
-| Standalone | an independent server (Compose, OCI images) | E2 here |
-| Cluster | organizations, many users (Kubernetes, Helm) | E3 here |
+| Standalone | an independent server: web UI, Compose, systemd | §4 |
+| Cluster | organizations, many users: OCI images, Helm, Kubernetes | §4 |
+
+If packaging a profile needs large changes to SEL's core programs, Phase I did not validate the
+system's generality: the fix goes back to Phase I.
 
 ## 2. One system, several deployments
 
@@ -47,12 +58,12 @@ framework not needed by a program.
 | UI | the shared frontend in Electron | the shared frontend on the web |
 | Deployment | signed installers | Compose, OCI images, Helm |
 
-## 3. The plan, in order
+## 3. Phase I — system production readiness
 
 Each step lands on the working branches in separate, reviewable commits with its tests and a
 status update. A step starts only when the one before it is done and green.
 
-### A. SEL construction and conformance
+### A. Program construction and conformance
 
 | Step | Delivers | Done when |
 |---|---|---|
@@ -87,7 +98,7 @@ conversations, subagents with narrowed authority, Stop, limits.
 handlers, transitions or request protocol, nor any unrelated program: this is the acceptance test
 of backend generalization.
 
-### C. Generalized backends
+### C. Backend integration
 
 Each service is checked against real, independent backends, not only the desktop's:
 
@@ -98,56 +109,112 @@ Each service is checked against real, independent backends, not only the desktop
 | C3 Sandbox | bubblewrap; container runtime; remote runtime (Kubernetes pod) | the Workspace scope seen in the runtime; refused cleanly without one; host only with approval |
 | C4 MCP | stdio; Streamable HTTP; configured credentials; **OAuth** | a general mechanism, no predefined server integrations; OAuth consent through Interaction and tokens through Auth, never in Agent state or the journal |
 | C5 Auth and policy | local identity; OIDC; external credential vault; scoped credentials (issuer, resource, scope, expiry); multi-user and tenant policy | one principal's capabilities never reach another's session; secret scan of states, journal and logs |
-| C6 Distribution | Workers on several machines sharing one Engine and the same backends | the same type run on different Workers uses the same external resource; Workers and backends replaced independently; work continues when the user's app is closed |
 
-### D. User API and shared frontend
+For every package, the integration tests demonstrate: one Worker running executors that chose
+different backends; several Workers sharing one backend; a replaced Worker reaching the same
+resource (stable external resource identity, the target kept in the executor); a new backend
+added with no change to another package or the Agent; backend failures handled by the program's
+construction (refused, uncertain, late), never by a silent fallback; physical backend access kept
+apart from logical channel authority.
 
-D1: one User API, read from `U`'s committed data (sessions, conversations and their history,
-follow-ups, Stop, prompts and approvals, files, settings); streamed model output marked as not yet
-committed; administration separated from users. D2: one frontend (`ui/`), the same in Electron and
-on the web; Playwright tests against a real system.
+Each program is also qualified on: construction (handlers, transitions, control, invariants
+explicit); observation (no dependence on unobserved external state); composition through
+channels only; authority (dup, transfer, scope, provisioning); refused, uncertain and late
+observations; recovery from committed state after a Worker replacement; and conformance (Formal
+guarantees kept apart from external hypotheses).
 
-### E. Distribution
+### D. Package and system composition
 
-| Step | Delivers |
+The Worker Package installation and lifecycle are a system mechanism, not part of an installer:
+
+| Function | Checked |
 |---|---|
-| E0 Common | the trusted Worker Package installer (an environment per package, versions, restore compatibility); `release.lock` pinning SDK, SEL, the app and backend versions; update and compatibility checks |
-| E1 Desktop | `desktop-production.md`: the Electron shell on the local runtime (parked on `feature/desktop-app`), per-OS builds, signed installers |
-| E2 Standalone | OCI images, Compose; TLS; logs, metrics, health; backup and restore |
-| E3 Cluster | Helm; Workers as Deployments; shared storage; resource limits; upgrades |
+| Manifest and initialization descriptor | an independent package contract; a type created without its code (A4) |
+| Artifacts | real wheels with native dependencies and a lockfile |
+| Installation and hosting | each package in its own environment; a Worker runs only the packages selected |
+| Discovery | real registry descriptions and operation schemas |
+| Provisioning | executors created at run time only from an authorized registry |
+| Replacement, upgrade | execution continues across a Worker replacement; an upgrade keeps the meaning of existing types and states and of pending operations |
+| Uninstall, restore | an artifact still needed is never removed; a restore checks the package versions and resources it needs |
 
-### F. Qualification
+System composition (definitions, bootstrap from `M0`, dynamic provisioning) and **the User API**
+(sessions, conversations and history, follow-ups, Stop, prompts and approvals, files, settings;
+read from `U`'s committed data; streamed output marked as not committed; administration apart
+from users) are completed here, without an application UI.
 
-Common logical checks, then each profile's: installation, security, performance, recovery.
+**Extensibility check:** an independent developer's package (for example PDF processing), built
+with the SDK, installed on another system, hosted by its own Worker and composed into an
+authorized registry, is discovered and used by the General Agent, with no change to Entelia or
+SEL.
 
-- The 56 SEL gate items (`entelia-sel` `sel-target.md` §13), each marked **passed**, **excluded
-  from this profile** (with the reason) or **outstanding**. An unsupported feature is never
-  counted as passed; a profile exclusion is not an SEL criterion met.
-- With and without an isolated Sandbox, on every supported OS.
-- After a restore, earlier context and artifact references still resolve.
-- A package update does not break existing executors or pending operations.
-- A long workload measures the growth of Agent state, model requests, tool records and the whole
-  journal (`entelia` `journal-storage.md`).
-- Server: tenant isolation, Worker trust boundaries, TLS and access control, operational limits,
-  backup, recovery and upgrade.
-- Failure drills: Engine, Worker, backend and app killed mid-task.
-- Exact versions pinned at release (SDK, SEL, app, backends).
+### E. System integration and qualification
 
-The desktop profile may be released first, once A–D are complete and its own qualification passes.
+A **reference deployment** without UI: Docker Compose or independent processes, with Workers on
+more than one machine; no orchestration framework of its own. Independent infrastructure: an
+inference API, MinIO, a filesystem, a container runtime, Keycloak (OIDC), MCP servers. Clients:
+a test client, the CLI, the gateway, the Console.
 
-## 4. Order of CI
+Scenarios, each passed on several real backend combinations:
+
+1. Build the standard system from a minimal `M0`.
+2. Create a session through real user authentication.
+3. The General Agent obtains its Workspace and Model.
+4. It discovers Skills in the Workspace.
+5. It calls an independently installed package's tool and a remote MCP tool.
+6. It uses a Sandbox with a scoped Workspace.
+7. It creates a subagent and delegates work.
+8. Workers and backends are replaced or killed during execution.
+9. Work resumes; uncertain external effects are handled correctly.
+10. A long conversation keeps context bounded; the growth of Agent state, model requests, tool
+    records and the journal is measured.
+11. The supported contracts hold after a package update, an Engine restart and a restore.
+
+Also: security and authority tests (tenant isolation, Worker trust boundaries, secrets never in
+states, journal or logs), performance and operational limits, failure injection, backup.
+
+**Phase I gate.** The 56 SEL gate items (`entelia-sel` `sel-target.md` §13) each marked
+**passed** or **outstanding** (in Phase I nothing is excluded by a profile), the scenarios above
+passing, the versions of SDK, SEL and backends pinned, the results reported to the user. The
+system is production-ready only when the user accepts this gate.
+
+## 4. Phase II — product packaging and deployment
+
+Only after the Phase I gate. The same logical programs, package artifacts, service contracts and
+construction mechanisms in every profile; packaging automates the configuration and deployment of
+the qualified system, it does not build another one.
+
+| Phase I | Phase II |
+|---|---|
+| Package installation contract | the installer includes the package installer |
+| Backend integration | backend configuration per environment |
+| System composition | the initial system definition supplied |
+| User API | the shared UI (`ui/`) on it, in Electron and on the web |
+| Worker lifecycle | the desktop supervisor, systemd, or Kubernetes |
+| System recovery | backup and restore per environment |
+| Functional qualification | the same checks repeated on the installed product |
+
+- **Desktop**: Electron, bundled runtime, signed installers (`desktop-production.md`; the
+  local runtime is parked on `feature/desktop-app`).
+- **Standalone**: web UI, Compose, systemd; TLS; logs, metrics, health.
+- **Cluster**: OCI images, Helm, Kubernetes; shared storage; resource limits; upgrades.
+
+Each profile's qualification: installation, configuration, operation, update, recovery; every
+SEL gate item marked passed, **excluded from this profile** (with the reason) or outstanding. A
+profile exclusion is never counted as a criterion met. Desktop may be the first profile released.
+
+## 5. Order of CI
 
 Routine CI stays bounded (cost): SDK and SEL on Linux. The full Linux, macOS and Windows matrix
 runs for platform-specific work and for release candidates. A cross-compile is not a test: path
 semantics, process supervision, Sandbox attachment, installation and update are tested on each OS.
 
-## 5. External prerequisites
+## 6. External prerequisites
 
 Supplied by the user when their step needs them, never committed: an Apple Developer ID and a
-Windows signing certificate (E1), Mac and Windows machines or runners (E1, F), real-service API
-keys (C1, C4). None blocks A or B.
+Windows signing certificate (Phase II), Mac and Windows machines or runners (Phase II), real-service
+API keys (C1, C4). None blocks A or B.
 
-## 6. Decisions (2026-12-12)
+## 7. Decisions (2026-12-12)
 
 1. **H_NR.** The Engine is not changed merely to simplify external effects. User approval is
    authorization; it does not enforce H_NR. A3 states the supported Worker and operating
@@ -156,8 +223,8 @@ keys (C1, C4). None blocks A or B.
    uncertain non-repeatable effect is never repeated automatically. A committed result is not
    uncertain.
 2. **Conversations.** One long-lived Agent executor per conversation (B0 lifecycles above).
-3. **CI.** As in §4.
+3. **CI.** As in §5.
 4. **MCP.** OAuth in the first release, with configured credentials, stdio and Streamable HTTP.
 5. **S3.** Not shipped in the desktop distribution, but Workspace is validated on a filesystem and
    on S3 (MinIO). The same holds for Sandbox, Model, MCP and Auth: a profile never narrows SEL.
-6. **Prerequisites.** As in §5.
+6. **Prerequisites.** As in §6.
