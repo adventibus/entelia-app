@@ -5,6 +5,9 @@ Phase II (packaging), at the user's direction. Decisions in §7.
 Approval of this plan is not approval to release; a release needs the qualification results (Phase I gate, then the profile's)
 and the user's explicit "release". Immediate priority: A (SEL construction and conformance);
 applications and packaging stay parked until the Phase I gate.
+**Standing contract (2026-12-13):** [`implementation-directive.md`](implementation-directive.md) — no
+requirement weakened, no Formal change and no checker relaxed to make an implementation pass; evidence in
+[`completion-matrix.md`](completion-matrix.md), distinguishing implemented, verified, qualified and released.
 
 ## 1. Goal
 

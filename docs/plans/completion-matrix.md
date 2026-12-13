@@ -1,0 +1,47 @@
+# Entelia Phase I — completion matrix
+
+The evidence behind every Phase I requirement ([`production.md`](production.md),
+[`implementation-directive.md`](implementation-directive.md)). Status terms:
+
+- **implemented** — code exists; **verified** — tests show it (named, with results);
+- **qualified** — shown on the reference deployment of E (none yet); **released** — none;
+- **open** — not met; **finding** — a defect found, with its evidence.
+
+Nothing here is qualified or released. Last update: 2026-12-13 (entelia-sel `chore/executor-packages` d2ef667; SEL suite with the real model: 125 passed, 1 skipped, 24 histories conform).
+
+## A — construction and conformance review
+
+| Requirement | Status | Evidence / note |
+|---|---|---|
+| Tool record monotone (SEL4 T0), also when a returned channel closes | verified | `Returned` removes nothing; `tool_records` checker strict again (the 2026-12-12 deletion exception withdrawn); `test_conversations.py` (channels closed, records kept, history conforms) |
+| Rule-level SDK enforcement vs history checks vs external hypotheses kept apart | implemented (docs) | `entelia-sel/docs/verification/conformance.md` §1.1–§1.3; review of every program against it: open |
+| Capability provenance, ownership, Session membership, confinement | verified (checkers) | `table_granted`, `confinement`, `session_flows` (SEL-21) on every deployment history; SEL-21 caught the shared subagent provider (fixed: per-session provider) |
+| Checker changes made during B, for review | finding (to review) | (1) `_declared_init` accepts a per-conversation `home` under the target's `home/conversations/` (U's documented construction); (2) `member_records` skips a member whose environment end is back at its registry (outside SEL-12's `EnvKept` hypothesis); (3) `ingress` extended to conversation requests (an addition). (1) and (2) adapt a checker to an implementation and need explicit approval or a change of construction |
+| Scoped Worker credentials; Worker/user/admin privilege separation | implemented (A5) | earlier A5 tests; re-review: open |
+| H_NR limitations (suspension, lease expiry, network interruption, revoke, restore) documented and tested | open | documented in part (conformance.md, H_NR suspend gap); tests: open |
+
+## B — General Agent
+
+| Requirement | Status | Evidence / note |
+|---|---|---|
+| Workspace required for readiness, subagents included; acquisition in the init graph | verified | `InitReady = EnvReady ∧ WorkspaceReady ∧ ModelReady ∧ DiscoveryReady`, LocalView ownership via `ready`; `no workspace` failure; `test_the_workspace_is_required_for_readiness`, `test_provisioning.py` (refused without one) |
+| Transcript identity correct across Worker replacement and Engine restore | verified (program level) | content-addressed hash chain, head in committed state; `test_a_restore_never_overwrites_the_archived_transcript` |
+| Archive before discard | verified | invariant `archived_before_discarded` at every rule |
+| Complete Model request bounded (system, skills, schemas, summary, window, output reserve; Model's own limits) | verified (program level) | `harness.fits`; `test_the_complete_request_is_bounded_…` |
+| Pending messages, summary, uncertainty, results bounded; backpressure; archive-failure behaviour | verified (program level) | `busy`, `too_long`, `context_full`, `uncertainty_limit`; tests in `test_agent.py` |
+| Skills via Workspace, progressive, search instead of silent cut-off | verified | `skill__search`, load by name; `test_skills_beyond_the_index_…` |
+| Rediscovery in a long-lived conversation | verified (program level) | `refresh` (Discovery subgraph re-run); `test_a_refresh_rediscovers_…`; through U: relayed (deployment test: open) |
+| Multiple outstanding calls, arbitrary order; refused/uncertain distinguished; no repeat of uncertain (alias, new key) | verified | `test_agent.py` (parallel, uncertain by digest) |
+| One Agent per conversation; Stop, Close, End distinguished | verified | `test_conversations.py` |
+| Subagent: genuinely narrowed authority | **open** | narrowed only in the Workspace; Auth (same principal) and Registry (the session's whole table) are not; agent.md §5.7 table |
+| Subagent cleanup for failed, interrupted, partially initialized children | partly verified | refused narrowing/derive → child told to close; interrupted/partial: open |
+| Explicit limits (inference steps, tool calls, concurrency, context, delegation depth) | verified | `LIMITS` incl. `turn_inferences`; tests |
+| Every commit boundary: repeated computation, replacement Worker | verified (program level) | `test_recovery_at_every_commit_boundary_of_a_full_conversation` |
+| 200-turn conversation: Agent state bounded | verified (program level) | 200 turns, committed state max ≈ 24 KB, flat from turn 20; Model requests ≤ ≈ 25 KB |
+| 200-turn conversation: complete durable state in a deployment | **finding — release-blocking** | at 100 turns: journal 648 MB / 1,934 records (quadratic), Model Tool record 1.7 MB (17 KB/inference: whole requests kept, T0), U state 65 KB (≈ 630 B/turn, I0); 200 turns exceed 10 GB; test opt-in (`ENTELIA_LONG=1`). Needs decisions: Tool record representation, record retention (Formal), physical journal encoding |
+| Real model (gpt-oss-20b via OpenRouter) | verified | `test_real_model.py`, in the full suite with `ENTELIA_REAL_MODEL=1` |
+
+## C, D, E
+
+Not started in this matrix (C1: one real model driver shown). Each row will be added with its
+acceptance conditions before work starts.
