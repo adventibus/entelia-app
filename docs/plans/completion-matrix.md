@@ -45,10 +45,20 @@ Nothing here is qualified or released. Last update: 2026-12-13 (entelia-sel `cho
 | Tool record release (SEL4 T0′) | implemented, verified (approved 2026-12-14) | entelia-sel f961d88: checker enforces T0′ exactly; 132 passed, 23 histories conform; 200 turns within 10 GB (Model record 1–3 entries; journal 336 MB at 200 turns) |
 | 200-turn durable state | **open**: U's record grows ~640 B/turn; history 888 MB is over the oracle cap, so not oracle-checked | entelia-sel 34781b2; fix proposed: `docs/spec/proposals/ingress-record-release.md` (SEL7.3 I0′); **on hold** by decision 2026-12-14 |
 | Lean draft for T0′ | written, compiles against entelia-formal v0.1.1 | entelia-sel 57ddb6b `docs/spec/proposals/ToolRelease.lean`; to be applied in entelia-formal by its owner |
-| Model requests by reference (decision 2026-12-14) | implemented, **not merged** | entelia-sel `feature/model-requests-by-reference` 62d04de: Model state 63 KB at 100 turns (was 1.73 MB), but the staging writes land whole in the Workspace's Tool record (T0): journal 1.67 GB at 100 turns (was 648 MB); the oracle cannot check `test_agent_recovery` within 4 GB. Needs the Engine delta encoding and a caller-release retention rule first |
+| Model requests by reference (decision 2026-12-14) | implemented, **not merged** | entelia-sel `feature/model-requests-by-reference` 62d04de. Both prerequisites now exist (chunked journal 9196e1b; T0′ f961d88); with T0′ the Model's record is already 1–3 entries, so requests by reference is no longer needed for the bound. To be re-measured, or dropped |
 | Real model (gpt-oss-20b via OpenRouter) | verified | `test_real_model.py`, in the full suite with `ENTELIA_REAL_MODEL=1` |
 
-## C, D, E
+## C. Backend integration (started 2026-12-14, by decision)
 
-Not started in this matrix (C1: one real model driver shown). Each row will be added with its
-acceptance conditions before work starts.
+| Item | Acceptance (production.md C) | Status | Evidence |
+|---|---|---|---|
+| C2 Workspace on S3-compatible storage | the same contract suite on a filesystem and on MinIO; a deployment on S3 | implemented, verified (Linux) | entelia-sel ba7fee6: `test_storage_contract.py` (local + MinIO) and the S3 deployment conversation (oracle-checked); 159 passed, 24 histories conform |
+| C2 versions for transcripts and artifacts | versioned writes on both backends | not started | |
+| C2 path-escape suite on macOS and Windows | the contract suite on those platforms | not started | needs those machines (external prerequisite) |
+| C2 Workspace attachment to the Sandbox from S3 | the scope seen inside the runtime | not started | |
+| C1 Model (Anthropic, OpenAI-compatible, usage, limits, errors) | real-service smoke tests | partly: OpenRouter (OpenAI-compatible) verified | `test_real_model.py`; Anthropic key not supplied |
+| C3 Sandbox, C4 MCP, C5 Auth | as in production.md C | not started | |
+
+## D, E
+
+Not started.
