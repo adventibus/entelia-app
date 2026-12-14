@@ -160,81 +160,137 @@ resource usage. Implement lossless physical journal optimization only where meas
 it; keep logical journal semantics unchanged. Test authorization failures, malformed messages,
 invalid observations and unsupported configurations as seriously as successful execution.
 
-### F. Production hardening: history, lifecycle and scalability
+### F. Production readiness: history lifecycle, scalability and code quality
 
-Added 2026-12-14 from the user's review. Complete it before the Phase I gate is accepted.
+The user's directive, 2026-12-14, from a review of entelia 07d286b and entelia-sel 79f2b4a. It is
+part of Phase I. The amended goal: *Complete a formally faithful, extensible, bounded-resource,
+recoverable and production-grade Entelia system, with independently deployable Worker Packages,
+real backend integrations, durable history lifecycle management and verified operational
+scalability. Package it for desktop and server only after system qualification.*
 
-**Four concerns, kept apart.** No central logical History Manager. The Engine keeps treating
-Program data as opaque bytes.
+The existing functional integration results are not sufficient to pass Phase I. Production requires
+bounded live state, manageable persistent history, predictable recovery costs, robust backend
+concurrency, and maintainable implementations.
 
-1. *Program working state* (Program, SDK). Audit every standard Program and every growing
-   collection. For each, state its purpose, growth bound, retention obligation, reclamation
-   condition and recovery behavior.
-   - Completed requests, closed sessions, dead capability bindings, settled runs and past
-     observations do not accumulate without an explicit contract.
-   - Reclamation is ordinary construction: the Program's own handlers and transitions.
-   - Pending requests, held authority and unsettled external effects are never removed because
-     they are old.
-2. *Protocol records* (SEL contract): results, retries, uncertainty, release.
-3. *Physical journal encoding* (Store): lossless. Content-defined chunking and deduplication
-   exist; block compression comes next, chosen by measurement. Binary delta only if measured
-   necessary.
-4. *History retention and archival* (Engine, operations). Retention cuts a consistent global
-   prefix, never one executor's journal.
-   - Moving old segments to an immutable archive that still serves the logical history is a
-     change of physical representation.
-   - Deleting history so a prefix can no longer be restored changes the restore contract
-     (I0′). It needs its own specification and approval.
-   - Through any of this, receipts, generations, issued right identities, pending inputs,
-     external artifacts and package versions keep their meaning. `outcome()` never reports
-     `rolled_back` for an archived record.
+#### F.1 History lifecycle is mandatory
 
-**Engine.**
-- Replay in bounded batches (records and bytes) under one consistent read, not the whole range
-  in memory.
-- Checkpoints built from a read snapshot, then compressed and checked, and installed in a short
-  transaction that checks generation and prefix. Maintenance is scheduled with backoff.
-- Measure the chunk store's I/O: SQL operations per commit, encode and decode time, cache hits,
-  WAL growth, writer wait, page amplification.
-- A lifecycle for every table: record, receipt, checkpoint, input, output, exposure, chunk.
+Treat the following as distinct contracts: Program working state; logical request and effect
+records; physical journal encoding; journal archival and retention; external artifact lifecycle.
+Complete all five before the system-production gate.
 
-**SEL defects found by the review.**
-- P0: Sandbox write-back must use conditional operations (write and delete only if the stored
-  version is the expected one). A backend that cannot do this does not claim concurrent
-  write-back.
-- P0: Sandbox run identity must not rest on a PID alone: add host or boot identity and the
-  process start time, or the backend's own handle.
-- P0: Session end distinguishes cleanup settled, refused, uncertain and cleanup required. It never
-  reports ok for a refused or uncertain dispose.
-- P1: the Sandbox's `seen` and `lost` lists are bounded and keyed by (channel, key).
-- P1: stream events carry a monotonic sequence; an old cursor gets an explicit gap; a delta does
-  not decode the whole Session state.
-- P1: separate a Tool program's exceptions from backend unavailability: diagnose, back off and
-  isolate, and never leave one executor blocked forever.
-- P1: lock compatibility checks nested constraints, enums and ranges. Uninstall counts executors
-  from the Engine, not from the caller.
+*Engine and Store.*
+- Implement a bounded-memory, paginated or streaming journal reader. Replay, verification, export
+  and archival must not load the entire journal into memory.
+- Complete and qualify the lossless chunk-deduplication branch. Measure compression and binary
+  deltas before adding further encoding complexity.
+- Implement journal segmentation, verified immutable archives, checkpoint management, archive
+  manifests, checksums and crash-safe garbage collection. Support local archives and independent
+  archival storage without introducing SEL-specific semantics into the Engine.
+- Initially preserve the complete logical history through lossless archival.
+- Design a separate bounded-retention contract for permanent prefix removal. It specifies the
+  earliest supported restore point and the behavior of older journal queries, receipts and input
+  statuses. Do not change the existing Formal restore contract without approval.
+- Never renumber identities or reuse issued right identifiers when compacting history. Preserve
+  generation semantics, restore behavior, commit outcome resolution, live references and external
+  artifact compatibility.
 
-**Measure before redesigning.**
-- Metrics:
-  - Engine commit latency (p50, p95, p99);
-  - acquire latency and contention;
-  - writer wait and bytes per record;
-  - State size and mailbox size;
-  - activation duration, retries, CPU and RSS;
-  - backend latency;
-  - active and archived bytes, replay time;
-  - checkpoint, garbage-collection and archive cost.
-- SQLite stays until measurements show its limit.
+*Program state lifecycle.*
+- Audit every standard Program for unbounded state: Session Provider sessions, User Session
+  requests and conversations, Tool records and release bounds, Workspace scopes, Auth bindings,
+  Sandbox runs, Registry records and Configurator history (entelia-sel
+  docs/plans/state-lifecycle.md).
+- Define explicit release, archival, compaction and termination rules. Do not implement generic
+  deletion of Program fields in the Engine or SDK.
+- Complete T0′ formal integration. Resolve I0′ ingress retention with explicit client retry and
+  acknowledgment semantics. Ensure a released or expired request cannot silently execute again.
+- Complete legal Session and service ending, capability return, channel closure and runtime
+  disposal.
 
-**Qualification at scale.**
-- Workloads, mostly deterministic (scripted Model), apart from real-backend runs:
-  - 10,000 turns for one Agent;
-  - 1,000 sessions created, used and ended;
-  - 100 concurrent sessions;
-  - 1,000,000 journal records with checkpoint, archive and restore;
-  - a 24-hour soak with Worker and backend failures.
-- The pass line: once work is done and the retention period has passed, working state and
-  active storage converge to their configured bounds.
+*Artifact lifecycle.*
+- Retain every artifact and package version required by the supported restore horizon.
+- Archive before discarding authoritative working data.
+- Coordinate artifact garbage collection with live references, retained history, backups and
+  restore points.
+- Never assume Engine restore rolls back external effects or external storage.
+
+#### F.2 Correct the implementation findings
+
+Each fix needs negative, concurrency, failure-injection and recovery tests. Status as of this
+writing:
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | Sandbox write-back check-then-write race: use a real conditional update | open |
+| 2 | Sandbox liveness and cancellation rest on a reusable PID: use stable execution identity per driver | open |
+| 3 | Stale Workers acting on external resources outside the activation contract; remaining H_NR assumptions | open |
+| 4 | Gateway streaming ids: a monotonic sequence apart from buffer positions; explicit gap and reconnect | open |
+| 5 | User Session termination and settled-record retention; no live executor kept forever | open |
+| 6 | Permanent errors, transient failures, uncertain effects and defects told apart; no poison request blocks a shared service | open |
+| 7 | Conservative package compatibility: no schema narrowing, nor unverified state, protocol or effect compatibility | open |
+| 8 | Disabling provisioning, uninstalling a Worker environment and deleting retained artifacts kept separate | open |
+| 9 | Stable external resource identity | built after the reviewed commit: the storage's identity entry (gate 42); suite passed, reference runs pending |
+| 10 | Bound process output, request sizes, pending messages, caches, streams, runtime files and concurrent operations | open |
+| — | Found by the reference run (s8): an uncertain Sandbox command repeated through `start` with an extra empty `dir` | open, first |
+| — | Session end reported ok whatever the closers answered | open |
+
+#### F.3 Code quality and construction
+
+- Review actual source code, not just documentation and test counts. Preserve the Entelia C9
+  programming model throughout.
+- Make each Program's admission, observations, handlers, transitions, invariants, resource
+  ownership and ending conditions explicit.
+- Organize substantial Programs by their real construction boundaries:
+  - the Agent's subgraphs into coherent modules;
+  - the Session Provider, the User Session and runtime lifecycle concerns apart.
+- Keep pure decisions, physical backend adapters and logical state transitions distinct.
+- Avoid new dispatchers, centralized managers, generic workflow frameworks and speculative
+  abstractions.
+- Audit shared mutable state, exception handling, unbounded collections, repeated full scans,
+  blocking I/O, secret handling and platform-specific assumptions.
+
+#### F.4 Scalability qualification
+
+Define measurable operational limits before the final qualification run.
+
+Workloads, at least:
+- a 10,000-turn scripted conversation;
+- repeated creation and termination of 10,000 sessions;
+- a synthetic workload with one million committed records;
+- increasing concurrent session counts (8, 32, 128);
+- a sustained 24–72 hour workload;
+- large journal archives and bounded-memory verification;
+- Worker replacement, network partition, suspension and backend loss;
+- crashes during checkpoint creation, archive publication and garbage collection;
+- backup, restore and upgrade across retained history segments.
+
+Use scripted workloads for deterministic system tests, and actual external services for
+integration validation.
+
+Measure:
+- live executor and channel counts;
+- state bytes, journal growth, archive size and receipt growth;
+- commit throughput and p50, p95 and p99 latency;
+- replay time and restore time;
+- peak memory and disk usage.
+
+Measure bottlenecks before changing the Engine or Store architecture. Evaluate added Workers against
+actual capacity and contention.
+
+#### F.5 Completion gate
+
+- History lifecycle, resource lifecycle, scalability and code quality are part of Phase I, not
+  application packaging.
+- No known correctness or security blocker may remain.
+- Report:
+  - exact commits;
+  - test configurations;
+  - actual measurements;
+  - supported operational limits;
+  - outstanding findings;
+  - formal assumptions.
+- Do not mark the system qualified solely because the existing integration scenarios pass.
+- Only after the complete system is qualified and approved may Desktop, Standalone and Helm
+  packaging proceed.
 
 ## 4. Phase I completion gate
 
