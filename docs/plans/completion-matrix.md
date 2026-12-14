@@ -42,7 +42,9 @@ Nothing here is qualified or released. Last update: 2026-12-13 (entelia-sel `cho
 | Engine: chunked journal steps (store-sqlite v3) | implemented, verified (engine workspace tests pass) | entelia `feature/journal-delta` 9196e1b: the stored journal at 100 turns is 55.6 MB, against 647 MB logical; the logical journal is unchanged by design and still exceeds the test's 10 GB cap at 200 turns |
 | Subagent authority | Workspace and Auth narrowed (verified, program and deployment); **registry open** | entelia-sel a986821; SEL8 D1 rules out a partial view of R, so the child needs its own registry (architecture decision pending) |
 | Refresh through U; subagent cleanup | verified | entelia-sel 6558cbc (deployment refresh; refused narrowing or derivation; Stop of a running child) |
-| Tool record release (SEL4 T0′) | **proposed, awaiting approval** | entelia-sel `docs/spec/proposals/tool-record-release.md`: changes a Formal law and the `tool_records` checker |
+| Tool record release (SEL4 T0′) | implemented, verified (approved 2026-12-14) | entelia-sel f961d88: checker enforces T0′ exactly; 132 passed, 23 histories conform; 200 turns within 10 GB (Model record 1–3 entries; journal 336 MB at 200 turns) |
+| 200-turn durable state | **open**: U's record grows ~640 B/turn; history 888 MB is over the oracle cap, so not oracle-checked | entelia-sel 34781b2; fix proposed: `docs/spec/proposals/ingress-record-release.md` (SEL7.3 I0′), awaiting approval |
+| Lean patch for T0′ | not written | entelia-formal is read-only for me; a drafted patch is to follow |
 | Model requests by reference (decision 2026-12-14) | implemented, **not merged** | entelia-sel `feature/model-requests-by-reference` 62d04de: Model state 63 KB at 100 turns (was 1.73 MB), but the staging writes land whole in the Workspace's Tool record (T0): journal 1.67 GB at 100 turns (was 648 MB); the oracle cannot check `test_agent_recovery` within 4 GB. Needs the Engine delta encoding and a caller-release retention rule first |
 | Real model (gpt-oss-20b via OpenRouter) | verified | `test_real_model.py`, in the full suite with `ENTELIA_REAL_MODEL=1` |
 
