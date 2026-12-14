@@ -53,7 +53,7 @@ Nothing here is qualified or released. Last update: 2026-12-13 (entelia-sel `cho
 | Item | Acceptance (production.md C) | Status | Evidence |
 |---|---|---|---|
 | C2 Workspace on S3-compatible storage | the same contract suite on a filesystem and on MinIO; a deployment on S3 | implemented, verified (Linux) | entelia-sel ba7fee6: `test_storage_contract.py` (local + MinIO) and the S3 deployment conversation (oracle-checked); 159 passed, 24 histories conform |
-| C2 versions for transcripts and artifacts | versioned writes on both backends | not started | |
+| C2 immutable transcripts and artifacts | create-once writes on both backends; no archived event replaceable | implemented, verified | entelia-sel c0df5dd: `exclusive` write (hard link / conditional PUT), race test with one winner on both; the transcript archive uses it; 163 passed, 24 histories conform |
 | C2 path-escape suite on macOS and Windows | the contract suite on those platforms | not started | needs those machines (external prerequisite) |
 | C2 Workspace attachment to the Sandbox from S3 | the scope seen inside the runtime | not started | |
 | C1 Model (Anthropic, OpenAI-compatible, usage, limits, errors) | real-service smoke tests | partly: OpenRouter (OpenAI-compatible) verified | `test_real_model.py`; Anthropic key not supplied |
