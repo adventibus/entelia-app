@@ -86,6 +86,38 @@ Nothing here is qualified or released. Last update: 2026-12-14 (entelia-sel `cho
 | D User API | sessions, conversations and history, follow-ups, Stop, prompts and approvals, files, settings; streamed output marked as not committed; administration apart | implemented, verified | sessions, requests (task, open, message, stop, close, refresh, end, delegate) and prompts through the gateway; entelia-sel 94a4dd2 files (read, write with bytes, list, stat, delete) through the session's own workspace scope, with its contract; 6d666e4 history = the Agent's archived transcript read with file. 597c4a4 settings (the target's overrides only; contract-checked); 2cf790e streamed output (approved side channel: HMAC stream credential, server-sent events marked committed: false, in memory only; verified with the real model); administration apart from users tested (users' tokens refused for the admin alias; no gateway route). Open: nothing of the listed functions |
 | D extensibility check | an independent developer's package, built with the SDK, installed elsewhere, hosted by its own Worker, composed and used by the General Agent with no change to Entelia or SEL | implemented, verified (same host) | entelia-sel 46b8a21: examples/acme-pdf (PDFium), wheel + hashed lockfile + own environment; composed by the definition, granted by policy, found by description, used on a user's PDF read as bytes; no SDK/SEL file names it. Open: on another machine |
 
-## E
+## E. System integration and qualification (started 2026-12-14)
 
-Not started.
+The reference deployment is entelia-sel `deploy/reference`. `launch.py` runs independent
+processes and containers, with no orchestration framework of its own:
+- the engine binary, initialized from M0;
+- MinIO;
+- Keycloak 26.4, with an imported realm;
+- the gateway, with OIDC;
+- the official SDK's MCP server over HTTP;
+- one Worker per artifact environment, the Model pool in a container (another network host)
+  installed from its hashed lockfile.
+
+`scenarios.py` is the test client. It goes through Keycloak and the gateway, and checks every
+scenario by committed data (the archived transcript, the Engine's executors and journal), never
+by the model's wording. The model is gpt-oss-20b via OpenRouter.
+
+| Requirement | Checked by | Status | Evidence / open |
+|---|---|---|---|
+| E reference deployment | Compose or independent processes, Workers on more than one machine; inference API, MinIO, filesystem, container runtime, Keycloak, MCP servers; clients: test client, CLI, gateway, Console | partial | d231e5f launch.py (up/down/kill/start by process id and container name; secrets from the environment, owner-only, never passed to processes not given them). Open: Workers on another machine (a container on the same machine so far); the CLI and the Console as clients |
+| E1 built from a minimal M0 | the bootstrap from M0 | passed | s1: every bootstrap step done |
+| E2 session through real user authentication | Keycloak | passed | s2: password grant; a bad token refused |
+| E3 Workspace and Model | real backends | passed | s3: `workspace__read` on MinIO, the answer from the file |
+| E4 Skills discovered | a SKILL.md in the Workspace | passed | s4 |
+| E5 independent package tool and remote MCP tool | acme/pdf; MCP over HTTP | passed | s5: `docs__text` (page 2's text answered), `mcp__word_stats` by exact name. Found, by replaying a real request from the journal: gpt-oss writes `{…}}` and leaks format tokens into tool names (`docs__text<|channel|>commentary`). The turn ended as backend_error; both are now read, other damage is still refused |
+| E6 Sandbox with a scoped Workspace | bwrap | passed | s6. Found: an empty `dir` was refused out_of_scope; fixed (2bb3e2a) |
+| E7 subagent | delegation | passed | s7: the subagent given `workspace__read` counts the lines. Found: `tools: []` gave it no tool; the description fixed (d231e5f) |
+| E8 Workers and backends replaced or killed | SIGKILL of the Agent, Sandbox and Model Workers, docker kill of the Model's container, MinIO killed, all started again during a Sandbox command | passed | s8 |
+| E9 work resumes; uncertain effects | the message completes; the command ran once (/proc); the uncertain call reported | passed (after the approved fix, f7cab77) | Found: the model ran the uncertain command again through `sandbox__start`. Approved fix, effect groups: the decline key is (service, group, input), and the uncertain result tells the model to ask the user. s8 passed 3/3 and in the full run. A reworded command is another effect (documented in agent.md) |
+| E10 long conversation bounded | 30 real turns with tools, the window lowered by the user's settings | passed | s10: every turn's Agent state within the bound from its limits (max 10.6 KB of 33.8 KB); about 90 Model requests, max 9.2 K chars (bound 64 K); the journal +16..60 records per turn. A statistic over real turns proved noise (11 KB turns); the strict no-growth check is the scripted 200-turn test's |
+| E11 contracts after a package update, an Engine restart and a restore | acme/pdf 0.2.0; SIGKILL of the engine; `/v1/admin/restore` to before the upgrade | passed | s11: the 0.1.0 Worker leaves, 0.2.0 serves; after the restart and the restore (generation 0 → 1, lock 0.1.0 again, the Workers follow) the package answers in the same session in every stage (the exact text when the model copies the data right, reported); contract checks over the window (254 records). Found: acme-pdf raised on a PDF whose pages do not load, so the Worker retried it without end and the executor's callers waited. The package now answers not_a_pdf, and the rule is in its README |
+| E backend combinations | each scenario on several real backend combinations | open | one combination so far (S3/MinIO, bwrap, OpenRouter gpt-oss-20b, MCP over HTTP) |
+| E full runs | every scenario on one fresh deployment | passed s1–s10; s11 on its own fresh deployment | entelia-sel f7cab77; the full suite with artifacts at that commit: 246 passed, 2 skipped, 49 histories |
+| E security and authority | tenant isolation, Worker trust boundaries, secrets never in states, journal or logs | partial (suite) | in the test suite (C5, D rows); not yet on the reference deployment |
+| E performance and operational limits, failure injection, backup | — | open | Operational hazard found: an exception from a `read` Tool's invoke is retried on the same request, so one bad input blocks that executor for everyone. The contract is now documented for package authors; detection (repeated failures) is open |
+
