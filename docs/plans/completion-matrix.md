@@ -44,7 +44,7 @@ Nothing here is qualified or released. Last update: 2026-12-13 (entelia-sel `cho
 | Refresh through U; subagent cleanup | verified | entelia-sel 6558cbc (deployment refresh; refused narrowing or derivation; Stop of a running child) |
 | Tool record release (SEL4 T0′) | implemented, verified (approved 2026-12-14) | entelia-sel f961d88: checker enforces T0′ exactly; 132 passed, 23 histories conform; 200 turns within 10 GB (Model record 1–3 entries; journal 336 MB at 200 turns) |
 | 200-turn durable state | **open**: U's record grows ~640 B/turn; history 888 MB is over the oracle cap, so not oracle-checked | entelia-sel 34781b2; fix proposed: `docs/spec/proposals/ingress-record-release.md` (SEL7.3 I0′); **on hold** by decision 2026-12-14 |
-| Lean draft for T0′ | written, compiles against entelia-formal v0.1.1 | entelia-sel 57ddb6b `docs/spec/proposals/ToolRelease.lean`; to be applied in entelia-formal by its owner |
+| Lean draft for T0′ | **draft only — not Formal conformance** | entelia-sel 57ddb6b `docs/spec/proposals/ToolRelease.lean`: two lemmas (monotone when no release is read; no entry created below `low`). Not proved: whole-history no-re-execution under T0′, the caller's release obligation (never release an outstanding key), the link to the existing SEL4 theorems. To be completed and applied in entelia-formal |
 | Model requests by reference (decision 2026-12-14) | implemented, **not merged** | entelia-sel `feature/model-requests-by-reference` 62d04de. Both prerequisites now exist (chunked journal 9196e1b; T0′ f961d88); with T0′ the Model's record is already 1–3 entries, so requests by reference is no longer needed for the bound. To be re-measured, or dropped |
 | Real model (gpt-oss-20b via OpenRouter) | verified | `test_real_model.py`, in the full suite with `ENTELIA_REAL_MODEL=1` |
 
@@ -52,12 +52,16 @@ Nothing here is qualified or released. Last update: 2026-12-13 (entelia-sel `cho
 
 | Item | Acceptance (production.md C) | Status | Evidence |
 |---|---|---|---|
-| C2 Workspace on S3-compatible storage | the same contract suite on a filesystem and on MinIO; a deployment on S3 | implemented, verified (Linux) | entelia-sel ba7fee6: `test_storage_contract.py` (local + MinIO) and the S3 deployment conversation (oracle-checked); 159 passed, 24 histories conform |
+| C2 S3 adapter (`S3Storage`) | the same contract suite on a filesystem and on MinIO | **adapter verified (Linux); C2 not generalized** | entelia-sel ba7fee6: `test_storage_contract.py` (local + MinIO), an S3 deployment conversation (oracle-checked). The backend is still chosen Worker-wide (`runtime.backend("storage")`) |
 | C2 immutable transcripts and artifacts | create-once writes on both backends; no archived event replaceable | implemented, verified | entelia-sel c0df5dd: `exclusive` write (hard link / conditional PUT), race test with one winner on both; the transcript archive uses it; 163 passed, 24 histories conform |
 | C2 path-escape suite on macOS and Windows | the contract suite on those platforms | not started | needs those machines (external prerequisite) |
-| C2 Workspace attachment to the Sandbox from S3 | the scope seen inside the runtime | not started | |
+| C2 S3 scope copied into a Sandbox run | the scope seen inside the runtime | adapter-level (scratch copy, no write-back) | entelia-sel 7037620. Not the C3 runtime lifecycle |
 | C1 Model (Anthropic, OpenAI-compatible, usage, limits, errors) | real-service smoke tests | partly: OpenRouter (OpenAI-compatible) verified | `test_real_model.py`; Anthropic key not supplied |
-| C3 Sandbox, C4 MCP, C5 Auth | as in production.md C | not started | |
+| C2 executor-selected storage targets | each Workspace executor selects its target (driver + resource identity); one Worker serves filesystem and S3 executors together; a replacement Worker with the same resources continues; unresolvable → no answer, no fallback | not started (review 2026-12-14, P0) | |
+| C2 filesystem security and durability | TOCTOU-safe confinement (no symlink race), resource root confinement, fsync durability contract, mutable vs immutable contract, effect class under concurrent writes and retries | not started (review P1) | LocalStorage checks `realpath` before acting |
+| C3 container runtime (per run) | isolation as bubblewrap | implemented, verified (Linux, docker) | entelia-sel: `ContainerRuntime`, isolation tests; deployment task in a container over S3 (oracle-checked) — committed next |
+| C3 Sandbox runtime lifecycle | provisioning, scoped attachment refused before execution when invalid, persistent identity, execution, observation, cancellation, recovery after Worker replacement, disposal; Workspace changes written back | not started (review P0) | today: per-run scratch copy; an unknown resource still runs on an empty scratch |
+| C4 MCP, C5 Auth | as in production.md C | not started | |
 
 ## D, E
 
