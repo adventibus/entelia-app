@@ -7,7 +7,7 @@ The evidence behind every Phase I requirement ([`production.md`](production.md),
 - **qualified** — shown on the reference deployment of E (none yet); **released** — none;
 - **open** — not met; **finding** — a defect found, with its evidence.
 
-Nothing here is qualified or released. Last update: 2026-12-13 (entelia-sel `chore/executor-packages` d2ef667; SEL suite with the real model: 125 passed, 1 skipped, 24 histories conform).
+Nothing here is qualified or released. Last update: 2026-12-14 (entelia-sel `chore/executor-packages`; full suite with MinIO, Dex and OpenBao: 209 passed, 2 skipped, 34 histories conform).
 
 ## A — construction and conformance review
 
@@ -64,7 +64,11 @@ Nothing here is qualified or released. Last update: 2026-12-13 (entelia-sel `cho
 | C4 MCP: stdio and Streamable HTTP, executor-named servers | servers named by the executor, transport by the Worker; no fallback; lost calls uncertain | implemented, verified | entelia-sel ca72184: tests against the official MCP SDK server (JSON and SSE); a deployment task over HTTP (oracle-checked); 195 passed, 28 histories conform |
 | C4 MCP OAuth | consent through Interaction, tokens through Auth, never in state or journal | implemented, verified (approved 2026-12-14) | entelia-sel 36d6b95: PKCE flow, one-use state, refresh, revocation → new consent, principal isolation, registration opt-in; deployment flow and refusal; secret scan of decoded history, states and logs finds none (positive control); 200 passed, 30 histories conform. Not yet: an external IdP, RFC 7009 revocation |
 | C4 persistent MCP sessions (connection lifecycle) | | not started | one session per call today |
-| C5 Auth (OIDC, external vault, scoped credentials, tenant policy) | as in production.md C | not started | |
+| C5 OIDC sign-in | ID tokens of a real issuer verified at the gateway | implemented, verified (Dex v2.46.1) | entelia-sel fd3c595: JWKS from discovery (issuer checked), iss/aud/exp/iat/sub, alg allow list; refused: another audience, another issuer, forged payload, unsigned, expired; deployment sign-in and isolation. Open: tenant membership from IdP groups; key rotation under load |
+| C5 external credential vault | secrets and references outside the Workers' files | implemented, verified (OpenBao v2.7.3) | entelia-sel 25d7e8a: KV v2, AppRole limited to entelia's paths, re-login on expiry, grants written once (cas=0), revoke; every secret reader (model, MCP, OAuth client) through the bound store; a deployment with no secrets file; an unreachable store refused before anything runs. Open: OAuth token store still files (vault_dir); Vault-native dynamic secrets |
+| C5 scoped credentials | issuer, resource, principal, scope, expiry | implemented, verified | entelia-sel 1fbc073: grant record, owner-only files, expiry; the Agent replaces an expired reference once (refusal in the history); OAuth references resolve to their own principal's token only |
+| C5 multi-user and tenant policy | one principal's capabilities never reach another's session | implemented, verified | entelia-sel 06ba676: tenants in Allow; delegation bounded by tenant at gateway and U; contract checks on the deployment's own policy; confinement/table_granted on every history |
+| C5 secret scan | states, journal and logs | verified | entelia-sel 751f9d7: every deployment test scans its recorded history (CBOR decoded), states and every log for every configured secret, the assertion key, OpenBao's secret id and root token; positive control in the OAuth test; 34 histories, none found |
 
 ## D, E
 
