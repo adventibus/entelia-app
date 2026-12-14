@@ -216,22 +216,22 @@ Complete all five before the system-production gate.
 #### F.2 Correct the implementation findings
 
 Each fix needs negative, concurrency, failure-injection and recovery tests. Status as of this
-writing:
+writing (updated 2026-12-14; "built" items verified at entelia-sel 16d58d7 by the full suite and both reference deployments):
 
 | # | Finding | Status |
 |---|---|---|
-| 1 | Sandbox write-back check-then-write race: use a real conditional update | open |
-| 2 | Sandbox liveness and cancellation rest on a reusable PID: use stable execution identity per driver | open |
+| 1 | Sandbox write-back check-then-write race: use a real conditional update | built: conditional writes (filesystem under the writers' lock, S3 `If-Match`/`If-None-Match`); MinIO ignores conditional DELETE, so deletes on such a target are reported `not_deleted`, never done blind. Race test on both |
+| 2 | Sandbox liveness and cancellation rest on a reusable PID: use stable execution identity per driver | built: boot id plus process start time (local, bwrap), start time inside the container; a reused PID is never taken for the run (test). Also found by the reference run: a container left by an earlier deployment for the same runtime id was adopted; containers are now named by their home's creation mark and removed with their deployment |
 | 3 | Stale Workers acting on external resources outside the activation contract; remaining H_NR assumptions | open |
-| 4 | Gateway streaming ids: a monotonic sequence apart from buffer positions; explicit gap and reconnect | open |
-| 5 | User Session termination and settled-record retention; no live executor kept forever | open |
-| 6 | Permanent errors, transient failures, uncertain effects and defects told apart; no poison request blocks a shared service | open |
-| 7 | Conservative package compatibility: no schema narrowing, nor unverified state, protocol or effect compatibility | open |
-| 8 | Disabling provisioning, uninstalling a Worker environment and deleting retained artifacts kept separate | open |
+| 4 | Gateway streaming ids: a monotonic sequence apart from buffer positions; explicit gap and reconnect | built: per-session sequence, `gap` event naming the missing range; the session's existence read at most every 5 s |
+| 5 | User Session termination and settled-record retention; no live executor kept forever | partial: session end reports each cleanup (`cleanup_required`) and re-asks only refused ones; settled-record release by I0′ (approved 2026-12-14, to build) |
+| 6 | Permanent errors, transient failures, uncertain effects and defects told apart; no poison request blocks a shared service | built for repeatable Tools: transient (429, 5xx, timeouts, connections) retried with backoff, never counted; a defect tried 3 times, then `refused(program_error)` with its traceback logged; `NotHere` never answered; nonrepeatable unchanged (uncertain) |
+| 7 | Conservative package compatibility: no schema narrowing, nor unverified state, protocol or effect compatibility | built: nested schemas, enums, ranges, items, additional properties, unknown keywords (unchanged or refused); `interop` and each type's effect class locked |
+| 8 | Disabling provisioning, uninstalling a Worker environment and deleting retained artifacts kept separate | planned (entelia-sel `state-lifecycle.md`, "Retiring a package") |
 | 9 | Stable external resource identity | built after the reviewed commit: the storage's identity entry (gate 42); suite passed, reference runs pending |
 | 10 | Bound process output, request sizes, pending messages, caches, streams, runtime files and concurrent operations | open |
-| — | Found by the reference run (s8): an uncertain Sandbox command repeated through `start` with an extra empty `dir` | open, first |
-| — | Session end reported ok whatever the closers answered | open |
+| — | Found by the reference run (s8): an uncertain Sandbox command repeated through `start` with an extra empty `dir` | built: the effect digest is over the request with schema defaults removed; s8 passes on both deployments |
+| — | Session end reported ok whatever the closers answered | built (see 5) |
 
 #### F.3 Code quality and construction
 
