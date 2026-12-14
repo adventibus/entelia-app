@@ -160,6 +160,82 @@ resource usage. Implement lossless physical journal optimization only where meas
 it; keep logical journal semantics unchanged. Test authorization failures, malformed messages,
 invalid observations and unsupported configurations as seriously as successful execution.
 
+### F. Production hardening: history, lifecycle and scalability
+
+Added 2026-12-14 from the user's review. Complete it before the Phase I gate is accepted.
+
+**Four concerns, kept apart.** No central logical History Manager. The Engine keeps treating
+Program data as opaque bytes.
+
+1. *Program working state* (Program, SDK). Audit every standard Program and every growing
+   collection. For each, state its purpose, growth bound, retention obligation, reclamation
+   condition and recovery behavior.
+   - Completed requests, closed sessions, dead capability bindings, settled runs and past
+     observations do not accumulate without an explicit contract.
+   - Reclamation is ordinary construction: the Program's own handlers and transitions.
+   - Pending requests, held authority and unsettled external effects are never removed because
+     they are old.
+2. *Protocol records* (SEL contract): results, retries, uncertainty, release.
+3. *Physical journal encoding* (Store): lossless. Content-defined chunking and deduplication
+   exist; block compression comes next, chosen by measurement. Binary delta only if measured
+   necessary.
+4. *History retention and archival* (Engine, operations). Retention cuts a consistent global
+   prefix, never one executor's journal.
+   - Moving old segments to an immutable archive that still serves the logical history is a
+     change of physical representation.
+   - Deleting history so a prefix can no longer be restored changes the restore contract
+     (I0′). It needs its own specification and approval.
+   - Through any of this, receipts, generations, issued right identities, pending inputs,
+     external artifacts and package versions keep their meaning. `outcome()` never reports
+     `rolled_back` for an archived record.
+
+**Engine.**
+- Replay in bounded batches (records and bytes) under one consistent read, not the whole range
+  in memory.
+- Checkpoints built from a read snapshot, then compressed and checked, and installed in a short
+  transaction that checks generation and prefix. Maintenance is scheduled with backoff.
+- Measure the chunk store's I/O: SQL operations per commit, encode and decode time, cache hits,
+  WAL growth, writer wait, page amplification.
+- A lifecycle for every table: record, receipt, checkpoint, input, output, exposure, chunk.
+
+**SEL defects found by the review.**
+- P0: Sandbox write-back must use conditional operations (write and delete only if the stored
+  version is the expected one). A backend that cannot do this does not claim concurrent
+  write-back.
+- P0: Sandbox run identity must not rest on a PID alone: add host or boot identity and the
+  process start time, or the backend's own handle.
+- P0: Session end distinguishes cleanup settled, refused, uncertain and cleanup required. It never
+  reports ok for a refused or uncertain dispose.
+- P1: the Sandbox's `seen` and `lost` lists are bounded and keyed by (channel, key).
+- P1: stream events carry a monotonic sequence; an old cursor gets an explicit gap; a delta does
+  not decode the whole Session state.
+- P1: separate a Tool program's exceptions from backend unavailability: diagnose, back off and
+  isolate, and never leave one executor blocked forever.
+- P1: lock compatibility checks nested constraints, enums and ranges. Uninstall counts executors
+  from the Engine, not from the caller.
+
+**Measure before redesigning.**
+- Metrics:
+  - Engine commit latency (p50, p95, p99);
+  - acquire latency and contention;
+  - writer wait and bytes per record;
+  - State size and mailbox size;
+  - activation duration, retries, CPU and RSS;
+  - backend latency;
+  - active and archived bytes, replay time;
+  - checkpoint, garbage-collection and archive cost.
+- SQLite stays until measurements show its limit.
+
+**Qualification at scale.**
+- Workloads, mostly deterministic (scripted Model), apart from real-backend runs:
+  - 10,000 turns for one Agent;
+  - 1,000 sessions created, used and ended;
+  - 100 concurrent sessions;
+  - 1,000,000 journal records with checkpoint, archive and restore;
+  - a 24-hour soak with Worker and backend failures.
+- The pass line: once work is done and the retention period has passed, working state and
+  active storage converge to their configured bounds.
+
 ## 4. Phase I completion gate
 
 Phase I is complete only when: every required SEL completion criterion has been satisfied within
