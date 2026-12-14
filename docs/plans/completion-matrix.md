@@ -7,7 +7,7 @@ The evidence behind every Phase I requirement ([`production.md`](production.md),
 - **qualified** — shown on the reference deployment of E (none yet); **released** — none;
 - **open** — not met; **finding** — a defect found, with its evidence.
 
-Nothing here is qualified or released. Last update: 2026-12-14 (entelia-sel `chore/executor-packages`; full suite with MinIO, Dex and OpenBao, default oracle guard on entelia fix/oracle-shared-state: 217 passed, 2 skipped, 37 histories conform).
+Nothing here is qualified or released. Last update: 2026-12-14 (entelia-sel `chore/executor-packages`; full suite with MinIO, Dex, OpenBao and the artifacts, default oracle guard on entelia fix/oracle-shared-state: 228 passed, 2 skipped, 41 histories conform).
 
 ## A — construction and conformance review
 
@@ -67,11 +67,25 @@ Nothing here is qualified or released. Last update: 2026-12-14 (entelia-sel `cho
 | C4 MCP OAuth | consent through Interaction, tokens through Auth, never in state or journal | implemented, verified (approved 2026-12-14) | entelia-sel 36d6b95: PKCE flow, one-use state, refresh, revocation → new consent, principal isolation, registration opt-in; deployment flow and refusal; secret scan of decoded history, states and logs finds none (positive control); 200 passed, 30 histories conform. Not yet: an external IdP, RFC 7009 revocation |
 | C4 persistent MCP sessions (connection lifecycle) | sessions reused, isolated by credential, reopened, closed | implemented, verified | entelia-sel 4306d18: HTTP session per (URL, credential digest), 404 → new session and the call run once, idle close with DELETE, dropped after Uncertain; stdio process per (server, credential), reopened after dying; tests in test_mcp_http.py |
 | C5 OIDC sign-in | ID tokens of a real issuer verified at the gateway | implemented, verified (Dex v2.46.1) | entelia-sel fd3c595: JWKS from discovery (issuer checked), iss/aud/exp/iat/sub, alg allow list; refused: another audience, another issuer, forged payload, unsigned, expired; deployment sign-in and isolation. Open: tenant membership from IdP groups; key rotation under load |
-| C5 external credential vault | secrets and references outside the Workers' files | implemented, verified (OpenBao v2.7.3) | entelia-sel 25d7e8a: KV v2, AppRole limited to entelia's paths, re-login on expiry, grants written once (cas=0), revoke; every secret reader (model, MCP, OAuth client) through the bound store; a deployment with no secrets file; an unreachable store refused before anything runs. Open: OAuth token store still files (vault_dir); Vault-native dynamic secrets |
+| C5 external credential vault | secrets and references outside the Workers' files | implemented, verified (OpenBao v2.7.3) | entelia-sel 25d7e8a: KV v2, AppRole limited to entelia's paths, re-login on expiry, grants written once (cas=0), revoke; every secret reader (model, MCP, OAuth client) through the bound store; a deployment with no secrets file; an unreachable store refused before anything runs. f13cd7a: OAuth pending authorizations, tokens and registered clients in the bound store too (one-use take: rename on files, check-and-set on OpenBao; 8 concurrent takers, one wins); a deployment with OAuth on OpenBao writes no OAuth file. Open: Vault-native dynamic secrets |
 | C5 scoped credentials | issuer, resource, principal, scope, expiry | implemented, verified | entelia-sel 1fbc073: grant record, owner-only files, expiry; the Agent replaces an expired reference once (refusal in the history); OAuth references resolve to their own principal's token only |
 | C5 multi-user and tenant policy | one principal's capabilities never reach another's session | implemented, verified | entelia-sel 06ba676: tenants in Allow; delegation bounded by tenant at gateway and U; contract checks on the deployment's own policy; confinement/table_granted on every history |
 | C5 secret scan | states, journal and logs | verified | entelia-sel 751f9d7: every deployment test scans its recorded history (CBOR decoded), states and every log for every configured secret, the assertion key, OpenBao's secret id and root token; positive control in the OAuth test; 34 histories, none found |
 
-## D, E
+## D. Package and system composition
+
+| Requirement | Checked by | Status | Evidence / open |
+|---|---|---|---|
+| D manifest and initialization descriptor | an independent contract; a type created without its code | implemented, verified | entelia-sel test_descriptors, test_third_party: descriptors current and equal to the programs' own initial states; types created where only their metadata is (catalog) |
+| D artifacts | real wheels with native dependencies and a lockfile | implemented, verified | entelia-sel de0c07e scripts/artifacts.py: wheels for the SDK, entelia-std and every package; one hashed lockfile per Worker environment (cryptography, cffi, botocore; pypdfium2 for acme-pdf); install with --require-hashes. Open: no package index or signing; versions all 0.1.0 |
+| D installation and hosting | each package in its own environment; a Worker runs only those selected | implemented, verified | de0c07e: @pytest.mark.artifacts, every Worker from its own environment; each imports its packages, std and the SDK from itself and finds no other standard package. core and session share one environment (std.sessions has no descriptor) |
+| D discovery | real registry descriptions and operation schemas | implemented, verified | the Agent's catalog is built from the registered descriptions; 46b8a21: a tool found by its package's operation description, never by name |
+| D provisioning | executors made at run time only from an authorized registry | implemented, verified (earlier) | test_provisioning, test_third_party (composition into a non-Root registry by ordinary calls) |
+| D replacement, upgrade | execution continues across a Worker replacement; an upgrade keeps existing types, states and pending operations | partial | replacement verified (C2 rows, test_packages); upgrade not started: no version check between a package's new code and existing states |
+| D uninstall, restore | an artifact still needed is never removed; a restore checks versions and resources | not started | |
+| D User API | sessions, conversations and history, follow-ups, Stop, prompts and approvals, files, settings; streamed output marked as not committed; administration apart | partial | sessions, requests (task, open, message, stop, close, refresh, end, delegate) and prompts through the gateway; files, settings, history reads and streamed output not started |
+| D extensibility check | an independent developer's package, built with the SDK, installed elsewhere, hosted by its own Worker, composed and used by the General Agent with no change to Entelia or SEL | implemented, verified (same host) | entelia-sel 46b8a21: examples/acme-pdf (PDFium), wheel + hashed lockfile + own environment; composed by the definition, granted by policy, found by description, used on a user's PDF read as bytes; no SDK/SEL file names it. Open: on another machine |
+
+## E
 
 Not started.
