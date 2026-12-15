@@ -292,6 +292,60 @@ actual capacity and contention.
 - Only after the complete system is qualified and approved may Desktop, Standalone and Helm
   packaging proceed.
 
+#### F.6 Lifecycle completion (directive of 2026-12-15, after the review of be0236e, 8f0f9b2, 4e25edd)
+
+The directive, as given:
+
+> Proceed with bounded journal retention as a required production capability, subject to explicit
+> restore-horizon and verification contracts.
+>
+> Keep lossless archival as the default. Support operator-configured automatic retention only when
+> the retention checkpoint, receipt and input/output semantics, artifact dependencies, backups and
+> crash-safe reclamation have been verified.
+>
+> Complete the lifecycle of all standard Program state, including closed-end Tool records, release
+> watermarks, terminated Session identities, prompts, provider records and runtime records. Do not
+> introduce generic state deletion.
+>
+> Strengthen I0′ for multiple clients, delegated principals, sequence allocation, released
+> requests and restore. Do not allow legacy unsequenced requests to cause unlimited production
+> state growth.
+>
+> Make replay and export genuinely byte-bounded. Complete checkpoint retention, physical disk
+> reclamation and archive lifecycle management.
+>
+> Resolve authoritative package uninstall checks, artifact retention and stable external resource
+> identity.
+>
+> Integrate T0′ and I0′ into the formal specifications and verification model.
+>
+> Repeat the scalability workloads after the lifecycle fixes. Complete the 10,000-turn,
+> 10,000-session, million-record, concurrency and sustained-operation qualification with explicit
+> operational limits.
+>
+> No application packaging until these requirements and the remaining Phase I gates are satisfied.
+
+Review points carried with it:
+- **Retention.** An abstraction relation between the abstract history (with the deleted prefix)
+  and the retained representation. A horizon guard over active rights: `H ≤ min j_r`. The base
+  holds identities, ownership, payloads, last declarations, absolute index and generation.
+  Receipts beyond the horizon answer `beyond_retention`, with an SDK retry contract that never
+  re-executes. External artifacts are kept for the supported horizon by the Workspace and the
+  deployment, never by the Engine.
+- **Record deletion.** Never because an end is merely not held: only once the channel is closed
+  and its identity can never be reused (SEL4 T0″, proposed). Restore brings back the records and
+  watermarks of its prefix.
+- **I0′.** `unknown` with a watermark is never "not executed".
+- **Byte-bounded.** Batches stop on bytes actually read, not on an estimate. The admin journal
+  export and the snapshot API are bounded the same way.
+- **Archive.** Disk reclamation (SQLite free pages); checkpoint retention; segments cut off by a
+  restore; an object-storage archive; GC with readers, backups and restore running at once.
+- **Measure the whole system.** Logical and physical bytes per new information, encoded and
+  transferred bytes per commit, and p95/p99. An optimisation of one executor that moves the
+  growth elsewhere does not count (the 648 MB → 1.67 GB lesson).
+- **Executor lifetime** (SEL16 one-shot patterns) is a lever without a Formal change; weigh it
+  before record deletion.
+
 ## 4. Phase I completion gate
 
 Phase I is complete only when: every required SEL completion criterion has been satisfied within
