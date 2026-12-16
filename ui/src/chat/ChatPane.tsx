@@ -116,7 +116,7 @@ export function turnsOf(events: TranscriptEvent[]): TranscriptEvent[][] {
   return out;
 }
 
-const Turn = memo(function Turn({ events, send, waitingFor }: { events: TranscriptEvent[]; send: Send | undefined; waitingFor: string | null }) {
+const Turn = memo(function Turn({ id, events, send, waitingFor }: { id: string; events: TranscriptEvent[]; send: Send | undefined; waitingFor: string | null }) {
   const results = new Map(events.flatMap((e) => (e.kind === "result" ? [[e.cid, e.content] as const] : [])));
   const answered = events.some((e) => e.kind === "answer");
   return (
@@ -146,9 +146,15 @@ const Turn = memo(function Turn({ events, send, waitingFor }: { events: Transcri
       })}
       {!answered && send?.state === "answered" && send.result && "ok" in send.result && <Answer text={String((send.result.ok as { text?: string }).text ?? "")} />}
       {send && send.state === "unknown" && (
-        <p className="sent-state unsure" role="alert">
-          The system was restored after this message. What is shown is what is known.
-        </p>
+        <div className="sent-state" role="alert">
+          <span className="unsure">Unknown: the system was restored after this was sent. What is shown here was done; whether more was is not known. Sending it again may repeat it.</span>{" "}
+          <Button small onClick={() => void core.sendAgain(id, send.label)}>
+            Send again anyway
+          </Button>{" "}
+          <Button small onClick={() => core.dismiss(id, send.label)}>
+            Leave it
+          </Button>
+        </div>
       )}
       <Uncertain out={send?.result} />
     </div>
@@ -335,6 +341,7 @@ export function ChatPane({ id }: { id: string }) {
           {turns.map((t, i) => (
             <Turn
               key={t[0]!.seq}
+              id={c.key}
               events={t}
               send={c.sends.find((s) => s.seq !== undefined && s.seq === t[0]!.seq)}
               waitingFor={i === turns.length - 1 ? waitingFor(t.flatMap((e) => (e.kind === "assistant" ? e.calls : []))) : null}

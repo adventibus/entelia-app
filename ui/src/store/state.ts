@@ -47,6 +47,9 @@ export interface Conversation {
   head: string | null;
   sends: Send[];
   stopping: boolean;
+  /** The turn's last event when nothing works on it any more although it has no answer: the system was
+   * restored to before it, or the agent said that there is nothing to stop. */
+  idleAt: number | null;
 }
 
 export interface PromptAction {
@@ -118,7 +121,7 @@ export const useApp = create<State>(() => initial);
 export function working(c: Conversation): boolean {
   if (c.sends.some((s) => s.state === "sending" || s.state === "taken")) return true;
   const last = c.events.at(-1);
-  return !c.closed && last !== undefined && last.kind !== "answer";
+  return !c.closed && last !== undefined && last.kind !== "answer" && last.seq !== c.idleAt;
 }
 
 export const sessionLive = (s: Pick<State, "sessions">, session: string): boolean => s.sessions.some((x) => x.session === session && !x.ended);

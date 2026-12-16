@@ -19,13 +19,30 @@ function keys(store: Storage, start: string): string[] {
   return Array.from({ length: store.length }, (_, i) => store.key(i)!).filter((k) => k.startsWith(start));
 }
 
-/** Holds the lock until the page goes; false if another page holds it. */
+const held = new Set<() => void>();
+
+/** Lets every slot of this page go, and takes what the person wrote out of them: after a sign-out
+ * only lane numbers stay, so that the next sign-in in this browser does not reserve new ones. */
+export function leaveSlots(principal: string, store: Storage = localStorage): void {
+  for (const key of keys(store, `${PREFIX}/${encodeURIComponent(principal)}/`)) {
+    try {
+      const saved = JSON.parse(store.getItem(key)!) as Saved;
+      store.setItem(key, JSON.stringify({ ...saved, sent: saved.sent.map((s) => ({ ...s, body: { op: s.body.op } })) }));
+    } catch {
+      store.removeItem(key);
+    }
+  }
+  for (const release of held) release();
+  held.clear();
+}
+
+/** Holds the lock until the page goes or the person signs out; false if another page holds it. */
 function hold(name: string): Promise<boolean> {
   return new Promise((resolve) => {
     void navigator.locks
       .request(name, { ifAvailable: true }, (lock) => {
         resolve(lock !== null);
-        return lock ? new Promise<void>(() => {}) : undefined;
+        return lock ? new Promise<void>((release) => held.add(release)) : undefined;
       })
       .catch(() => resolve(false));
   });

@@ -4,7 +4,7 @@ import { TokenAuth, type Auth } from "../api/auth";
 import { getConfig, Http, SignedOut, Unreachable } from "../api/http";
 import { OidcAuth, OidcError } from "../api/oidc";
 import { ControlElsewhere, randomId, Refused, SessionClient, sleep, type Body, type Posted, type Sent, type Settled } from "../api/session-client";
-import { claimSlot, forgetSlots } from "../api/slots";
+import { claimSlot, forgetSlots, leaveSlots } from "../api/slots";
 import { follow } from "../api/stream";
 import type { Me, Outcome, Prompt, SessionInfo, LocalStatus, LaneView } from "../api/types";
 import { draft } from "../lib/drafts";
@@ -35,7 +35,7 @@ interface Remembered {
 }
 
 const blank = (key: string, session: string, id: string | null): Conversation => ({
-  key, session, id, title: null, empty: false, closed: false, load: "no", progress: null, error: null, events: [], complete: true, tips: [], head: null, sends: [], stopping: false,
+  key, session, id, title: null, empty: false, closed: false, load: "no", progress: null, error: null, events: [], complete: true, tips: [], head: null, sends: [], stopping: false, idleAt: null,
 });
 
 const READS = new Set(["read", "list", "stat"]);
@@ -124,6 +124,7 @@ export class Core {
     if (me) localStorage.removeItem(this.memoryKey(me.principal));
     draft.clear();
     this.stop();
+    if (me) leaveSlots(me.principal);
     set({ ...initial, config: get().config, phase: { at: "signin" } }, true);
   }
 
@@ -332,7 +333,7 @@ export class Core {
 
   /** A request of before a reload: its outcome is still to be read. */
   private async resume(client: SessionClient, session: string, s: Sent): Promise<void> {
-    if (s.body.op === "message" && typeof s.body.conversation === "string") {
+    if (s.body.op === "message" && typeof s.body.conversation === "string" && typeof s.body.text === "string") {
       const key = `${session}/${s.body.conversation}`;
       this.ensure(session, s.body.conversation);
       this.change(key, (c) => (c.sends.some((x) => x.label === s.label) ? {} : { sends: [...c.sends, { label: s.label, text: String(s.body.text), state: "taken" }] }));
@@ -740,6 +741,10 @@ export class Core {
     }
   }
 
+  private idle(key: string): void {
+    this.change(key, (c) => ({ idleAt: c.events.at(-1)?.seq ?? null }));
+  }
+
   private sendChange(key: string, label: string, change: Partial<Send>): void {
     this.change(key, (c) => ({ sends: c.sends.map((s) => (s.label === label ? { ...s, ...change } : s)) }));
   }
@@ -789,6 +794,7 @@ export class Core {
     }
     if (out.kind === "observed") return;
     this.sendChange(key, label, { state: out.kind });
+    if (out.kind === "unknown") this.idle(key);
   }
 
   /** The person asks again for a message whose outcome is not known. In the same generation it is the same
@@ -829,7 +835,10 @@ export class Core {
     this.change(key, () => ({ stopping: true }));
     try {
       const out = await this.control(key, { op: "stop" });
-      if ("refused" in out && out.refused !== "already_stopped") throw new Error(outcomeError(out));
+      if ("refused" in out && out.refused === "already_stopped") {
+        await this.refresh(key);
+        this.idle(key);
+      } else if ("refused" in out) throw new Error(outcomeError(out));
     } finally {
       this.change(key, () => ({ stopping: false }));
       void this.refresh(key);
