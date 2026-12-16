@@ -17,6 +17,7 @@ from person import Person, until
 HERE = Path(__file__).resolve().parent
 DEB = os.environ.get("ENTELIA_DEB")
 APPIMAGE = os.environ.get("ENTELIA_APPIMAGE")
+OLD = os.environ.get("ENTELIA_OLD_DEB")  # an earlier build, to upgrade from
 HOME = "/home/person/.config/Entelia/system"
 pytestmark = pytest.mark.skipif(not DEB, reason="ENTELIA_DEB is not set")
 
@@ -30,14 +31,14 @@ def docker(*args: str, check: bool = True) -> str:
 class Machine:
     """A container on a network that leads nowhere but to this host (the test, and its model)."""
 
-    def __init__(self, package: str) -> None:
+    def __init__(self, package: str, *more: str) -> None:
         self.name = f"entelia-desk-{secrets.token_hex(3)}"
         docker("build", "-q", "-t", "entelia-test-desktop", str(HERE))
         docker("network", "create", "--internal", self.name)
         # Chromium's and bubblewrap's own sandboxes need the namespaces a real machine gives them
         docker("run", "-d", "--init", "--name", self.name, "--network", self.name, "--shm-size", "1g", "--memory", "3g", "--cap-add", "SYS_ADMIN",
                "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined", "--security-opt", "systempaths=unconfined",
-               "-v", f"{Path(package).resolve()}:/entelia{Path(package).suffix}:ro", "entelia-test-desktop", "sleep", "infinity")
+               "-v", f"{Path(package).resolve()}:/entelia{Path(package).suffix}:ro", *more, "entelia-test-desktop", "sleep", "infinity")
         [net] = __import__("json").loads(docker("inspect", self.name))[0]["NetworkSettings"]["Networks"].values()
         self.ip = net["IPAddress"]
         self.host = docker("network", "inspect", self.name, "-f", "{{(index .IPAM.Config 0).Gateway}}")
@@ -168,5 +169,57 @@ def test_the_appimage_runs_without_an_installation(model):
         m.run("pkill -KILL -x entelia-desktop")
         until(lambda: not m.system(), "the local system ended with the app", 60)
     finally:
+        docker("rm", "-f", m.name, check=False)
+        docker("network", "rm", m.name, check=False)
+
+
+@pytest.mark.skipif(not OLD, reason="ENTELIA_OLD_DEB is not set")
+@pytest.mark.parametrize("running", [False, True], ids=["closed", "open"])
+def test_an_upgrade_keeps_everything(model, running):
+    """The new package over an earlier one, with the app closed, and with it open and a question to the
+    person waiting: the choices, the key, the files, the conversation and the question are still there."""
+    m = Machine(DEB, "-v", f"{Path(OLD).resolve()}:/old.deb:ro")
+    try:
+        m.run("dpkg -i /old.deb && chmod 4755 /opt/Entelia/chrome-sandbox", user="root")
+        was = m.run("sha256sum /opt/Entelia/resources/runtime/release.lock")
+        m.start()
+        app = m.app()
+        until(lambda: app.get("/local/status").json()["state"] == "settings", "the system built", 120)
+        assert app.put("/local/settings", json={"sandbox": "bwrap", "model": {
+            "driver": "openai-compatible", "model": "m", "endpoint": f"http://{m.host}:{model.http.server_address[1]}/v1",
+            "key": "key-of-model"}}).status_code == 200
+        until(lambda: app.get("/local/status").json()["state"] == "ready", "ready")
+        p = m.person()
+        p.session()
+        c = p.open()
+        assert p.say(c, "before")["ok"]["text"] == "you said: before"
+        assert p.ask("file", action="write", path="/users/me/kept.txt", text="kept") == {"ok": {}}
+        asked = p.send("message", conversation=c, text='call sandbox__run {"argv": ["cat", "kept.txt"]}')
+        question = p.prompt()["prompt"]
+
+        def close() -> None:
+            m.run("pkill -TERM -o -x entelia-desktop")
+            until(lambda: not m.system(), "a clean end", 60)
+        if not running:
+            close()
+        m.run("dpkg -i /entelia.deb && chmod 4755 /opt/Entelia/chrome-sandbox", user="root")
+        assert m.run("sha256sum /opt/Entelia/resources/runtime/release.lock") != was, "the same build twice"
+        if running:
+            close()
+        m.start()
+        app = m.app()
+        until(lambda: app.get("/local/status").json()["state"] == "ready", "ready after the upgrade", 120)
+        assert app.get("/local/settings").json()["model"]["has_key"] is True
+        p.http = app  # the same person, conversation and lanes
+        until(lambda: p.get(f"/v1/sessions/{p.sid}").get("ready"), "the session")
+        assert p.prompt()["prompt"] == question
+        p.send("respond", prompt=question, answer="yes")
+        done = until(lambda: (s := asked()).get("status") == "done" and s, "the answer asked for before the upgrade")["result"]
+        assert "kept" in done["ok"]["text"], done
+        assert p.say(c, "after")["ok"]["text"] == "you said: after" and model.keys[-1] == "Bearer key-of-model"
+        assert p.ask("file", action="read", path="/users/me/kept.txt") == {"ok": {"text": "kept"}}
+    finally:
+        logs = m.run(f"tail -n 60 {HOME}/logs/*.log", check=False)
+        (Path(os.environ.get("TMPDIR", "/var/tmp")) / f"upgrade-{running}.log").write_text(logs)
         docker("rm", "-f", m.name, check=False)
         docker("network", "rm", m.name, check=False)
