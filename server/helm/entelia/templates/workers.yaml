@@ -16,6 +16,9 @@ spec:
       annotations: {checksum/config: {{ toYaml $.Values.deployment | sha256sum }}}
     spec:
       {{- include "entelia.pod" $ | nindent 6 }}
+      {{- if $files }}
+      hostname: tools
+      {{- end }}
       {{- if and $files $.Values.sandboxUnconfined }}
       hostUsers: false  # the pod's own user namespace: Kubernetes unmasks /proc (for bwrap) only there
       {{- end }}

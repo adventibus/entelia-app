@@ -198,3 +198,51 @@ def test_sessions_and_answers_are_there_after_a_restart(app, me):
     assert p.say(p.open(), "again")["ok"]["text"] == "you said: again"
     assert "key-of" not in "".join(f.read_text(errors="replace") for f in (app.home / "logs").glob("*.log"))
     assert b"key-of" not in b"".join(f.read_bytes() for f in (app.home / "server").glob("state.db*"))
+
+
+def test_a_lost_record_of_effects_stops_the_tools_until_it_is_back(app, me):
+    """The ledger of external effects is never replaced by an empty one, at a start either: the tools do
+    nothing, the app says why, and with the file back the waiting call is done once."""
+    ledger = app.home / "effects" / "tools.sqlite"
+    assert oct(ledger.stat().st_mode & 0o777) == "0o600"
+    app.stop()
+    files = [f for f in ledger.parent.iterdir() if f.is_file()]
+    assert ledger in files
+    away = app.home / "away"
+    away.mkdir()
+    for f in files:
+        f.rename(away / f.name)
+    app.start()
+    until(lambda: app.state() == "error", "the loss said")
+    said = app.http.get("/local/status").json()["error"]
+    assert "ledger" in said and not ledger.exists(), said
+    p = Person(app.url, app.token)
+    p.sid = me.sid
+    status = p.send("file", action="write", path="/users/me/once.txt", text="once")
+    with pytest.raises(BaseException):  # noqa: B017 — ``until`` gives up
+        until(lambda: status().get("status") == "done", "a write without its record", 6)
+    assert not (app.home / "workspace" / "users" / "me" / "once.txt").exists()
+    app.stop()
+    for f in files:
+        (away / f.name).rename(f)
+    app.start()
+    app.ready()
+    until(lambda: status().get("status") == "done", "the write that waited")
+    assert (app.home / "workspace" / "users" / "me" / "once.txt").read_text() == "once"
+
+
+def test_a_start_cut_off_while_the_record_is_made_is_made_again(tmp_path):
+    (tmp_path / "ui").mkdir()
+    (tmp_path / "ui" / "index.html").write_text("<!doctype html>")
+    home = tmp_path / "home"
+    (home / "effects").mkdir(parents=True)
+    (home / "effects" / "tools.sqlite.head").write_text(json.dumps({"head": [1, "x"], "next": None}))
+    a = Installation(home, tmp_path / "ui")
+    try:
+        until(lambda: a.state() == "settings", "the system built")
+        assert (home / "effects" / "tools.sqlite").exists()
+        p = Person(a.url, a.token)
+        p.session()
+        assert p.ask("file", action="write", path="/users/me/a.txt", text="a") == {"ok": {}}
+    finally:
+        a.stop()

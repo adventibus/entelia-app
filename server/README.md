@@ -7,7 +7,7 @@ One image (`image/`) holds every part; each runs as its own container with one c
 | `engine` | the Engine | the journal (`engine` volume). One only |
 | `web` | the app and the User API; builds the system the first time | shares the Engine's folder. One only |
 | `serve-worker control`, `agents` | sessions, agents, the model's client | nothing: run as many as needed |
-| `serve-worker tools` | files, sandboxes, tool servers | the users' files (`data` volume). One only |
+| `serve-worker tools` | files, sandboxes, tool servers | the users' files, and the record of what the tools did outside (`data` volume). One only |
 
 The containers run as a user without privileges, on a read-only root. Put TLS in front of `web`:
 the app answers plain HTTP, and people's tokens pass through it. Inference is outside: any
@@ -53,7 +53,7 @@ helm install entelia server/helm/entelia -f my-values.yaml
 `values.yaml` describes each value. `existingSecret` holds your secrets, one key each. The
 deployment's own keys are made at the first install. With a tool that renders charts without the
 cluster, make that Secret yourself and name it in `existingKeys`: `worker.token`, `admin.token`,
-`exposure.token`, `assertion.key` and `stream.key`, each a long random text.
+`exposure.token`, `assertion.key`, `stream.key` and `system.namespace`, each a long random text.
 
 ## Backup and restore
 
@@ -63,3 +63,10 @@ names files and is readable only with its own keys. A copy made while parts run 
 
 A restore takes the system back to the copy. What agents did outside it since then (a tool server's
 actions) is not undone and not known to the restored system.
+
+**The record of effects** (`data`: `effects/tools.sqlite` and its `.head` file) is why an action
+whose outcome is unknown is never repeated. It is made at the first start. If it is lost or older
+than the system, no tool runs and the `tools` log says why (`ledger_unavailable`,
+`ledger_incomplete`); it is never replaced by an empty one. `entelia-effects`, in the `tools`
+container, recovers it and lists what was done; to restore the `engine` volume alone, keep the
+newer record and follow entelia-sel `docs/operations/restore.md`.

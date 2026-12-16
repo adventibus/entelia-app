@@ -13,8 +13,8 @@ from entelia_std.authz import LocalPolicy
 # a principal names a folder of the Workspace: one path segment, never "." or ".."
 PRINCIPAL = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._@+-]{1,128}$")
 SERVICES = ("model", "workspace", "sandbox", "mcp", "auth", "ui", "agents")
-REQUESTS = ("task", "open", "message", "stop", "close", "refresh", "end", "respond", "file", "reserve", "release",
-            "lane_close")
+REQUESTS = ("task", "open", "message", "stop", "close", "refresh", "end", "respond", "resolve", "file", "reserve",
+            "release", "lane_close")
 ACTIONS = frozenset({"createSession", "credential:mcp", *(f"use:{s}" for s in SERVICES), *(f"session:{r}" for r in REQUESTS)})
 
 
