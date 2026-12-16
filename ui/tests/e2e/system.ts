@@ -8,9 +8,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = process.env.ENTELIA_ROOT ?? join(homedir(), "workspace/entelia");
-const sel = process.env.ENTELIA_SEL ?? join(root, "entelia-sel-appapi");
+const sel = process.env.ENTELIA_SEL ?? join(root, "entelia-sel-integration");
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export const cache = process.env.UI_CACHE ?? join(homedir(), ".cache/entelia-ui");
+/** Whether this SEL keeps numbers with a fraction as they were written. */
+export const exactNumbers = existsSync(join(sel, "std/src/entelia_std/decimals.py"));
 export const bundle = here("../../dist");
 export const python = process.env.ENTELIA_PYTHON ?? join(root, "entelia-sel/.venv/bin/python");
 export const serverBin = process.env.ENTELIA_SERVER_BIN ?? join(root, "entelia/target/debug/entelia-server");

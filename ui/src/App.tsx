@@ -9,7 +9,7 @@ import { Broken, FirstRun, Loading, SignIn } from "./shell/Gate";
 import { Sidebar } from "./shell/Sidebar";
 import { SkillsPane } from "./skills/SkillsPane";
 import { core } from "./store/core";
-import { useApp } from "./store/state";
+import { needing, useApp } from "./store/state";
 import { FilesPane } from "./workspaces/FilesPane";
 
 function Pane({ route }: { route: Route }) {
@@ -31,7 +31,7 @@ function Pane({ route }: { route: Route }) {
 
 export function App() {
   const phase = useApp((s) => s.phase);
-  const waiting = useApp((s) => s.prompts.filter((p) => p.status === "pending").length);
+  const waiting = useApp(needing);
   const route = useRoute();
   useEffect(() => {
     document.title = waiting ? `(${waiting}) Entelia` : "Entelia";

@@ -6,7 +6,7 @@ import { Confirm } from "../components/Confirm";
 import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { Markdown } from "../components/Markdown";
-import { asText, fromBase64, imageType, LIMIT_TEXT, MAX_OPEN, save, size, writeFields } from "../lib/files";
+import { asText, imageType, LIMIT_TEXT, MARKDOWN_MAX, MAX_REQUEST, OPENS_BY_ITSELF, save, size, writeFields } from "../lib/files";
 import { formatRoute, go } from "../lib/route";
 import { Page } from "../shell/Page";
 import { core, FileError } from "../store/core";
@@ -117,8 +117,8 @@ function Folder({ path, full, back }: { path: string; full: string; back?: () =>
     mark(file, { state: "checking", error: undefined });
     try {
       if (!replace && names?.includes(file.name)) return mark(file, { state: "exists" });
-      const fields = file.size <= MAX_OPEN ? writeFields(new Uint8Array(await file.arrayBuffer())) : null;
-      if (!fields) return mark(file, { state: "failed", error: `It is ${size(file.size)}, more than one upload takes.` });
+      const fields = file.size <= MAX_REQUEST ? writeFields(new Uint8Array(await file.arrayBuffer())) : null;
+      if (!fields) return mark(file, { state: "failed", error: `Not sent: it is ${size(file.size)}, more than one upload takes, and a file cannot be sent in parts.` });
       mark(file, { state: "sending" });
       await core.file("write", `${full}/${file.name}`, fields, "text" in fields ? file.size : fields.data.length);
       mark(file, { state: "done" });
@@ -243,18 +243,20 @@ function FileView({ path, full, size: bytes, back }: { path: string; full: strin
   const [image, setImage] = useState<string | null>(null);
   const [raw, setRaw] = useState(false);
   const [asking, setAsking] = useState(false);
-  const large = bytes > MAX_OPEN;
+  const [wanted, setWanted] = useState(bytes <= OPENS_BY_ITSELF);
+  const [round, setRound] = useState(0);
+  const [progress, setProgress] = useState<[done: number, of: number] | null>(null);
   useEffect(() => {
-    if (large) return;
-    let on = true;
-    core.file<{ data: string }>("read", full, { encoding: "base64" }, bytes * 1.4).then(
-      (r) => on && setData(fromBase64(r.data)),
-      (e) => on && setError(message(e)),
+    if (!wanted) return;
+    const stop = new AbortController(); // leaving the page ends the reading
+    setError(null);
+    setProgress(null);
+    core.readWhole(full, bytes, (done, of) => !stop.signal.aborted && setProgress([done, of]), stop.signal).then(
+      (d) => !stop.signal.aborted && setData(d),
+      (e) => !stop.signal.aborted && setError(message(e)),
     );
-    return () => {
-      on = false;
-    };
-  }, [full, large]);
+    return () => stop.abort(new DOMException("left", "AbortError"));
+  }, [full, wanted, round]); // eslint-disable-line
   const type = imageType(name);
   useEffect(() => {
     if (!data || !type) return;
@@ -263,7 +265,7 @@ function FileView({ path, full, size: bytes, back }: { path: string; full: strin
     return () => URL.revokeObjectURL(url);
   }, [data, type]);
   const text = data && !type ? asText(data) : null;
-  const markdown = text !== null && /\.(md|markdown)$/i.test(name);
+  const markdown = text !== null && text.length <= MARKDOWN_MAX && /\.(md|markdown)$/i.test(name);
   return (
     <Page
       title={<Crumbs path={path} />}
@@ -289,14 +291,24 @@ function FileView({ path, full, size: bytes, back }: { path: string; full: strin
       )}
       <div className="pane-scroll">
         <div className="column wide">
-          <p className="meta num">{size(bytes)}</p>
-          {large && <p className="empty">This file is too large to open or download here (the limit is {size(MAX_OPEN)}). The agent can work with it.</p>}
+          <p className="meta num">{size(data?.length ?? bytes)}</p>
+          {!wanted && (
+            <div className="empty">
+              <p>This is a large file. It is read in parts, twice, to be sure that it did not change meanwhile.</p>
+              <Button onClick={() => setWanted(true)}>Read it</Button>
+            </div>
+          )}
           {error && (
-            <p className="empty" role="alert">
-              {error}
+            <div className="empty" role="alert">
+              <p>{error}</p>
+              {!data && <Button onClick={() => setRound((n) => n + 1)}>Try again</Button>}
+            </div>
+          )}
+          {wanted && !data && !error && (
+            <p className="empty num" role="status">
+              Reading the file{progress && progress[0] < progress[1] ? ` (${Math.floor((100 * progress[0]) / progress[1])}%)` : ""}…
             </p>
           )}
-          {!large && !data && !error && <p className="empty">Reading the file…</p>}
           {image && <img className="file-image" src={image} alt={name} onError={() => setError("This image cannot be shown. You can download it.")} />}
           {text !== null && (markdown && !raw ? <Markdown text={text} /> : <pre className="file-text selectable" tabIndex={0}>{text || "The file is empty."}</pre>)}
           {data && !type && text === null && <p className="empty">This is not text or an image. Download it to open it.</p>}

@@ -1,5 +1,7 @@
 // The agent limits a person may set in <home>/settings.json, read when a conversation is opened
 // (user-api.md "Settings"). The defaults are entelia_agent.harness.LIMITS.
+import { parseExact } from "../lib/exact";
+
 export interface Limit {
   key: string;
   label: string;
@@ -27,7 +29,7 @@ export type Doc = Record<string, unknown> & { limits?: Record<string, unknown> }
 
 export function parse(text: string): Doc | null {
   try {
-    const v: unknown = JSON.parse(text);
+    const v = parseExact(text); // what else it holds is written back as it was
     return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Doc) : null;
   } catch {
     return null;

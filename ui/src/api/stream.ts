@@ -2,9 +2,10 @@
 import { SignedOut, Unreachable, type Http } from "./http";
 import { sleep } from "./session-client";
 
+/** `turn` counts within its conversation. A gap is of the session: whose deltas are gone is not told. */
 export type StreamEvent =
-  | { id: number; turn: number; n: number; delta: string }
-  | { id: number; turn: number; n: number; end: true }
+  | { id: number; conversation: string; turn: number; n: number; delta: string }
+  | { id: number; conversation: string; turn: number; n: number; end: true }
   | { id: number; gap: { from: number; to: number }; next: number };
 
 export function parseEvents(text: string): StreamEvent[] {

@@ -308,6 +308,11 @@
   color: var(--ink-subtle);
   font: var(--text-body);
 }
+.told {
+  margin-top: var(--space-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .unsaved {
   padding-left: var(--space-3);
   border-left: 2px dashed var(--line-strong);
@@ -509,10 +514,30 @@
 .prompt + .prompt {
   margin-top: var(--space-3);
 }
+/* what gives permission has its own look; a question, whatever it says, never has it */
+.prompt-grant {
+  box-shadow:
+    inset 3px 0 0 var(--waiting),
+    inset 0 0 0 1px var(--line-strong);
+}
 .prompt-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font: var(--text-heading);
 }
+.prompt-title .icon,
+.prompt-title svg {
+  flex: none;
+  color: var(--waiting);
+}
+.prompt-asks {
+  color: var(--ink-muted);
+}
 .prompt-question {
+  margin: 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--line-strong);
   font: var(--text-read);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -549,6 +574,9 @@ a.btn:hover {
 }
 .prompt-state {
   color: var(--ink-muted);
+}
+.prompt-state.prompt-bad {
+  color: var(--danger);
 }
 .needs-item + .needs-item {
   margin-top: var(--space-5);

@@ -117,4 +117,7 @@ const QUESTION: Record<string, string> = {
   sandbox__start: "Start this command in the background?",
 };
 
+/** Text as it is, with what would make it read otherwise (direction marks, control characters) spelled out. */
+export const plain = (text: string): string => text.replace(/\r(?!\n)|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 export const permission = (tool: string): string => QUESTION[tool] ?? `${imperative(tool)}?`;

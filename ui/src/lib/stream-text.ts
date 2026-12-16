@@ -1,4 +1,4 @@
-// The streamed text of a session by turn. An inference is a segment (its deltas count from n = 0); a
+// The streamed text of a conversation by turn. An inference is a segment (its deltas count from n = 0); a
 // turn has one per inference. Segments go as the transcript brings the committed text of each.
 import type { StreamEvent } from "../api/stream";
 
@@ -16,6 +16,17 @@ export interface Live {
 }
 
 export const NOTHING: Live = { turns: new Map(), last: null };
+
+/** Each conversation's text (by its key) with what came for the session. Every event names its
+ * conversation; a gap is of the session, so whatever was being written there may miss some. */
+export function received(live: Record<string, Live>, session: string, events: StreamEvent[]): Record<string, Live> {
+  const out = { ...live };
+  for (const e of events) {
+    const keys = "gap" in e ? Object.keys(out).filter((k) => k.startsWith(`${session}/`)) : e.conversation ? [`${session}/${e.conversation}`] : [];
+    for (const k of keys) out[k] = applyEvents(out[k] ?? NOTHING, [e]);
+  }
+  return out;
+}
 
 export function applyEvents(live: Live, events: StreamEvent[]): Live {
   const turns = new Map(live.turns);

@@ -74,8 +74,8 @@ export function Banner() {
     );
   if (s.local)
     return (
-      <div className="banner" role="status">
-        <span>{s.local.state === "error" ? `The agent could not restart: ${s.local.error ?? "unknown reason"}.` : s.local.state === "settings" ? "The agent needs its model set in Settings." : "The agent restarts with the new settings."}</span>
+      <div className="banner" role={s.local.state === "error" ? "alert" : "status"}>
+        <span className="selectable">{s.local.state === "error" ? `${(s.local.error ?? "A part of the system has stopped.").replace(/\.?$/, ".")} What is open here stays readable. Work waits, and so do files and conversations not read yet: all goes on by itself once this is repaired.` : s.local.state === "settings" ? "The agent needs its model set in Settings." : "The agent restarts with the new settings."}</span>
       </div>
     );
   if (s.restored)

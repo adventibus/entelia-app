@@ -1,6 +1,7 @@
 // A conversation's history: the transcript its Agent archives, a hash chain of immutable files
 // `<seq:08d>-<digest>.json`, each `{event, prev}` (entelia_agent.harness.archived and .transcript).
 import type { TranscriptEvent } from "../api/types";
+import { parseExact } from "./exact";
 
 const NAME = /^(\d{8})-([0-9a-f]{16})\.json$/;
 
@@ -22,8 +23,9 @@ export async function digest(text: string): Promise<string> {
 export async function link(name: string, text: string): Promise<Link | null> {
   const m = NAME.exec(name);
   if (!m || (await digest(text)) !== m[2]) return null;
-  const { prev, ...event } = JSON.parse(text) as TranscriptEvent & { prev: string };
-  return { digest: m[2]!, prev, event: event as TranscriptEvent };
+  const { prev, ...event } = parseExact(text) as TranscriptEvent & { prev: string };
+  const told = "resolves" in event ? ({ ...event, kind: "resolution" } as unknown as TranscriptEvent) : (event as TranscriptEvent);
+  return { digest: m[2]!, prev, event: told };
 }
 
 /** The chains' last events, latest first. One, unless a restore left an abandoned continuation: then

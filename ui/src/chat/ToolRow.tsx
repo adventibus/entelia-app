@@ -3,9 +3,11 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { clsx } from "clsx";
 import { outcome, type ToolCall } from "../api/types";
 import { Icon } from "../components/Icon";
+import { printExact } from "../lib/exact";
 import { describe, outcomeWord } from "../lib/tools";
+import { Cut } from "./Cut";
 
-const pretty = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v, null, 2));
+const pretty = (v: unknown): string => (typeof v === "string" ? v : printExact(v, 2));
 
 function Block({ label, text }: { label: string; text: string }) {
   return (
@@ -28,7 +30,9 @@ function Detail({ call, content }: { call: ToolCall; content: unknown }) {
       </>
     );
   }
-  const only = ok && Object.keys(ok).length === 1 ? Object.values(ok)[0] : undefined;
+  // cut where it was given: a service's answer (`truncated` is its beginning), or a subagent's
+  const begins = typeof ok?.truncated === "string" ? ok.truncated : undefined;
+  const only = begins !== undefined ? begins : ok && typeof ok.truncated === "object" && typeof ok.text === "string" ? ok.text : ok && Object.keys(ok).length === 1 ? Object.values(ok)[0] : undefined;
   return (
     <>
       <Block label={call.name === "agent__delegate" ? "Task" : "Asked"} text={call.name === "agent__delegate" ? pretty(call.input.task) : pretty(call.input)} />
@@ -39,6 +43,8 @@ function Detail({ call, content }: { call: ToolCall; content: unknown }) {
         </p>
       )}
       {content !== undefined && <Block label="Answered" text={pretty(typeof only === "string" ? only : (ok ?? content))} />}
+      {begins !== undefined && <p className="meta unsure">This is only the beginning of the answer. The rest was too large to keep.</p>}
+      <Cut of={ok} />
     </>
   );
 }

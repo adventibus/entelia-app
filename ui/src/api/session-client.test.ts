@@ -10,7 +10,7 @@ let gw: FakeGateway;
 function client(o: Partial<Options> = {}): SessionClient {
   gw.session();
   const http = new Http(auth, gw.fetch as typeof fetch);
-  return new SessionClient((m, p, b, s) => http.call(m, `/v1/sessions/session0${p}`, b, s), { principal: "alice", pollMs: 1, missingMs: 30, laneTimeoutMs: 200, releaseMs: 1e9, ...o });
+  return new SessionClient((m, p, b, s) => http.call(m, `/v1/sessions/session0${p}`, b, s), { principal: "alice", pollMs: 1, missingMs: 30, laneTimeoutMs: 200, releaseMs: 1e9, roomMs: 1, roomSettleMs: 20, ...o });
 }
 const read = (path = "/users/alice/a") => ({ op: "file", action: "read", path });
 const last = () => gw.posts().at(-1)!;
@@ -135,7 +135,12 @@ describe("outcomes", () => {
     expect(await c.post("a", { op: "open" })).toEqual({ kind: "unconfirmed" });
     gw.intercept = (_m, _p, b) => (b.op === "open" ? Response.json({ error: "quota" }, { status: 429 }) : undefined);
     expect(await c.post("b", { op: "open" })).toEqual({ kind: "refused", status: 429, error: "quota" });
-    expect([...c.sent.values()].filter((s) => !s.consumed).map((s) => s.label)).toEqual(["a"]);
+    expect([...c.sent.values()].filter((s) => !s.consumed).map((s) => s.label)).toEqual(["a", "b"]); // b keeps its number for another sending
+    c.consumed("b"); // given up: it is released past
+    gw.intercept = (_m, _p, b) => (b.op === "open" ? Response.json({ error: "too_large", max_bytes: 255 }, { status: 413 }) : undefined);
+    expect(await c.post("c", { op: "open" })).toEqual({ kind: "refused", status: 413, error: "too_large", max: 255 });
+    gw.intercept = (_m, _p, b) => (b.op === "open" ? Response.json({ error: "too_large", max_body_bytes: 99 }, { status: 413 }) : undefined);
+    expect(await c.post("d", { op: "open" })).toMatchObject({ error: "too_large", max: 99 });
   });
 
   it("waits a lost connection out while it follows a request", async () => {
@@ -162,6 +167,83 @@ describe("outcomes", () => {
     c.consumed("r");
     await c.release();
     expect(gw.session().requests).toEqual({});
+  });
+});
+
+describe("no room", () => {
+  const write = (n: number) => ({ op: "file", action: "write", path: "/users/alice/a", text: "x".repeat(n) });
+  const seqs = () => gw.posts("file").map((b) => b.seq);
+
+  it.each([["at once", false], ["after it was taken in", true]])("releases what was read and sends the same request again (told %s)", async (_n, late) => {
+    const c = client();
+    gw.room = 2_500;
+    gw.lateQuota = late;
+    expect((await c.request(write(1_500))).kind).toBe("done"); // read, and not released yet
+    expect((await c.request(write(1_500))).kind).toBe("done");
+    expect(seqs()).toEqual([0, 1, 1]);
+    expect(Object.keys(gw.session().requests)).toEqual(["1"]);
+  });
+
+  it.each([["at once", false], ["after it was taken in", true]])("says so when there is none, and keeps the number for the person's next try (told %s)", async (_n, late) => {
+    const c = client();
+    gw.room = 1_000;
+    gw.lateQuota = late;
+    const body = write(1_500);
+    const posted = await c.post("m", body);
+    const out = posted.kind === "sent" ? await c.settled("m") : posted;
+    expect(out).toEqual({ kind: "refused", status: 429, error: "quota" });
+    expect(gw.session().requests).toEqual({});
+    gw.room = Infinity;
+    expect(await c.retry("m")).toEqual({ kind: "sent" });
+    expect(await c.settled("m")).toMatchObject({ kind: "done" });
+    expect(new Set(seqs())).toEqual(new Set([0]));
+    expect(Object.keys(gw.session().requests)).toHaveLength(1);
+  });
+
+  it("sends nothing again by itself after a reload", async () => {
+    let saved: Saved | null = null;
+    const c = client({ save: (s) => (saved = JSON.parse(JSON.stringify(s)) as Saved) });
+    Object.assign(gw, { room: 10, lateQuota: true });
+    await c.post("m", write(50));
+    await c.settled("m");
+    const again = client();
+    await again.adopt(saved!);
+    gw.room = Infinity;
+    const before = seqs().length;
+    expect(await again.settled("m")).toMatchObject({ kind: "refused", error: "quota" });
+    expect(seqs()).toHaveLength(before);
+    expect((await again.retry("m")).kind).toBe("sent");
+  });
+
+  it("asks again for a read whose answer had no room, as a new request", async () => {
+    const c = client();
+    gw.files.set("/users/alice/a", "y".repeat(1_500));
+    gw.room = 2_500;
+    expect(await c.request(read())).toMatchObject({ kind: "done", result: { ok: {} } });
+    expect(await c.request(read())).toMatchObject({ kind: "done", result: { ok: {} } });
+    expect(seqs()).toEqual([0, 1, 2]);
+    gw.room = 1_000;
+    expect(await c.request(read())).toEqual({ kind: "refused", status: 429, error: "quota" });
+  });
+
+  it("is never reached by a long conversation that is read", async () => {
+    gw.room = 20_000;
+    const c = client({ releaseMs: 1 });
+    const { conversation } = (await c.request({ op: "open" })) as { conversation: string };
+    gw.agent = () => ({ ok: { text: "z".repeat(5_000) } });
+    for (let i = 0; i < 40; i++) {
+      expect((await c.request({ op: "message", conversation, text: `m${i}` })).kind).toBe("done");
+      await new Promise((r) => setTimeout(r, 5)); // the person reads
+    }
+    expect(gw.posts("message").map((b) => b.seq)).toHaveLength(new Set(gw.posts("message").map((b) => b.seq)).size); // none was sent twice
+  });
+
+  it("cannot say what became of it when a restore came between", async () => {
+    const c = client();
+    Object.assign(gw, { room: 10, lateQuota: true });
+    await c.post("m", write(50));
+    gw.generation++;
+    expect(await c.settled("m")).toEqual({ kind: "unknown" });
   });
 });
 

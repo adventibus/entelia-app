@@ -4,9 +4,14 @@
 export const MAX_REQUEST = 1 << 20;
 /** For the request's other fields (lane, seq, key, path). */
 const ROOM = 2_048;
+/** A `write` replaces the whole file and has no offset, so a larger file cannot be sent at all. */
 export const LIMIT_TEXT = "Up to 1 MiB for text; about 765 KiB for images and other files, which are sent encoded.";
-/** Larger files are not read into the page: an answer is kept in the session's record. */
-export const MAX_OPEN = 1 << 20;
+/** A larger file is read when the person asks for it: every part goes through the session. */
+export const OPENS_BY_ITSELF = 8 << 20;
+/** One part of a larger file (bytes); encoded it is 1 MiB, within what one answer takes. */
+export const PART = 768 << 10;
+/** The most that is laid out as Markdown. */
+export const MARKDOWN_MAX = 512 << 10;
 
 export function toBase64(bytes: Uint8Array): string {
   let s = "";
