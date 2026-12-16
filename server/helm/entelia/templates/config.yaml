@@ -1,0 +1,24 @@
+{{- $d := .Values.deployment }}
+{{- if not (and $d.oidc $d.oidc.issuer $d.oidc.client_id) }}{{ fail "deployment.oidc.issuer and deployment.oidc.client_id are required" }}{{ end }}
+{{- $own := dict "engine" (printf "http://%s-engine:8700" .Release.Name) "gateway" (printf "http://%s-web:8080" .Release.Name) }}
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: {{ .Release.Name }}-config, labels: { {{- include "entelia.labels" . }} }}
+data:
+  deployment.yaml: |
+    {{- toYaml (merge $own $d) | nindent 4 }}
+---
+{{- if not .Values.existingKeys }}
+{{- $name := include "entelia.keys" . }}
+{{- $old := lookup "v1" "Secret" .Release.Namespace $name }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels: { {{- include "entelia.labels" . }} }
+  annotations: {helm.sh/resource-policy: keep}  # the deployment's identity: its store needs the same ones
+data:
+  {{- range $k := list "worker.token" "admin.token" "exposure.token" "assertion.key" "stream.key" }}
+  {{ $k }}: {{ if $old }}{{ index $old.data $k }}{{ else }}{{ randAlphaNum 64 | b64enc }}{{ end }}
+  {{- end }}
+{{- end }}

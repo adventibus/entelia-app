@@ -1,0 +1,53 @@
+{{- range $pool := list "control" "agents" "tools" }}
+{{- $files := eq $pool "tools" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: {{ $.Release.Name }}-{{ $pool }}, labels: { {{- include "entelia.labels" $ }} }}
+spec:
+  replicas: {{ if $files }}1{{ else }}{{ index $.Values.replicas $pool }}{{ end }}
+  {{- if $files }}
+  strategy: {type: Recreate}  # its volume and the Sandboxes' copies belong to one pod
+  {{- end }}
+  selector: {matchLabels: {app.kubernetes.io/instance: {{ $.Release.Name }}, app.kubernetes.io/component: {{ $pool }}}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/component: {{ $pool }}, {{ include "entelia.labels" $ }} }
+      annotations: {checksum/config: {{ toYaml $.Values.deployment | sha256sum }}}
+    spec:
+      {{- include "entelia.pod" $ | nindent 6 }}
+      containers:
+        - name: worker
+          {{- include "entelia.image" $ | nindent 10 }}
+          args: [serve-worker, {{ $pool }}]
+          {{- if and $files $.Values.sandboxUnconfined }}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}, seccompProfile: {type: Unconfined}, appArmorProfile: {type: Unconfined}, procMount: Default}
+          {{- else }}
+          securityContext: {{ include "entelia.container" $ }}
+          {{- end }}
+          resources: {{- toYaml (index $.Values.resources $pool) | nindent 12 }}
+          volumeMounts:
+            {{- include "entelia.mounts" $ | nindent 12 }}
+            {{- if $files }}
+            - {name: data, mountPath: /var/lib/entelia/data}
+            {{- end }}
+      volumes:
+        {{- include "entelia.volumes" $ | nindent 8 }}
+        {{- if $files }}
+        - name: data
+          persistentVolumeClaim: {claimName: {{ $.Release.Name }}-data}
+        {{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-data
+  labels: { {{- include "entelia.labels" . }} }
+  annotations: {helm.sh/resource-policy: keep}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.persistence.data.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: {requests: {storage: {{ .Values.persistence.data.size }}}}

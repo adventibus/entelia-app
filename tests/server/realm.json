@@ -1,0 +1,7 @@
+{"realm": "entelia", "enabled": true, "sslRequired": "none",
+ "clients": [{"clientId": "entelia", "publicClient": true, "standardFlowEnabled": true, "directAccessGrantsEnabled": true,
+              "redirectUris": ["*"], "webOrigins": ["*"], "attributes": {"pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "*"}},
+             {"clientId": "other", "publicClient": true, "directAccessGrantsEnabled": true}],
+ "users": [
+  {"username": "alice", "enabled": true, "email": "alice@example.com", "emailVerified": true, "firstName": "Alice", "lastName": "A", "credentials": [{"type": "password", "value": "alice-pw"}]},
+  {"username": "bob", "enabled": true, "email": "bob@example.com", "emailVerified": true, "firstName": "Bob", "lastName": "B", "credentials": [{"type": "password", "value": "bob-pw"}]}]}

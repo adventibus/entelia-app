@@ -1,0 +1,93 @@
+# The Engine and the web host in one pod: they share the folder of the Engine's aliases. One replica:
+# the Engine is the single writer of its store.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: {{ .Release.Name }}-core, labels: { {{- include "entelia.labels" . }} }}
+spec:
+  serviceName: {{ .Release.Name }}-engine
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: core}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/component: core, {{ include "entelia.labels" . }} }
+      annotations: {checksum/config: {{ toYaml .Values.deployment | sha256sum }}}
+    spec:
+      {{- include "entelia.pod" . | nindent 6 }}
+      containers:
+        - name: engine
+          {{- include "entelia.image" . | nindent 10 }}
+          args: [engine]
+          securityContext: {{ include "entelia.container" . }}
+          ports: [{name: engine, containerPort: 8700}]
+          readinessProbe: {tcpSocket: {port: engine}, periodSeconds: 5}
+          resources: {{- toYaml .Values.resources.engine | nindent 12 }}
+          volumeMounts:
+            {{- include "entelia.mounts" . | nindent 12 }}
+            - {name: engine, mountPath: /var/lib/entelia/engine}
+        - name: web
+          {{- include "entelia.image" . | nindent 10 }}
+          args: [web]
+          securityContext: {{ include "entelia.container" . }}
+          ports: [{name: http, containerPort: 8080}]
+          # not /readyz: the Workers that build the system reach this pod through its Services
+          readinessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 20, failureThreshold: 5}
+          resources: {{- toYaml .Values.resources.web | nindent 12 }}
+          volumeMounts:
+            {{- include "entelia.mounts" . | nindent 12 }}
+            - {name: engine, mountPath: /var/lib/entelia/engine}
+      volumes: {{- include "entelia.volumes" . | nindent 8 }}
+  volumeClaimTemplates:
+    - metadata: {name: engine}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.persistence.engine.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources: {requests: {storage: {{ .Values.persistence.engine.size }}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ .Release.Name }}-engine, labels: { {{- include "entelia.labels" . }} }}
+spec:
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: core}
+  ports: [{name: engine, port: 8700, targetPort: engine}]
+  publishNotReadyAddresses: true
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ .Release.Name }}-web, labels: { {{- include "entelia.labels" . }} }}
+spec:
+  selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: core}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+# Only this release's pods reach the Engine; the app's port is open to the ingress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ .Release.Name }}-core, labels: { {{- include "entelia.labels" . }} }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: core}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}}}}]
+      ports: [{port: 8700}]
+    - ports: [{port: 8080}]
+{{- with .Values.ingress }}{{- if .enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $.Release.Name }}
+  labels: { {{- include "entelia.labels" $ }} }
+  annotations: {{- toYaml .annotations | nindent 4 }}
+spec:
+  {{- with .className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .tlsSecret }}
+  tls: [{hosts: [{{ $.Values.ingress.host }}], secretName: {{ . }}}]
+  {{- end }}
+  rules:
+    - host: {{ .host | required "ingress.host is required" }}
+      http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: {{ $.Release.Name }}-web, port: {name: http}}}}]}
+{{- end }}{{- end }}
