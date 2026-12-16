@@ -40,8 +40,9 @@ ENTELIA_IMAGE=… docker compose up -d
 curl http://127.0.0.1:8080/readyz
 ```
 
-The `tools` container runs without Docker's seccomp and AppArmor profiles, because bubblewrap makes
-its own namespaces. With `sandbox: off`, remove its `security_opt` line.
+The `tools` container runs without Docker's seccomp and AppArmor profiles and with an unmasked
+`/proc`, because bubblewrap makes its own namespaces and `/proc`. It still has no capability and no
+root user. With `sandbox: off`, remove its `security_opt` line.
 
 ## Kubernetes
 

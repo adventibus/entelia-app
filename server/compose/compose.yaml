@@ -50,6 +50,7 @@ services:
       - ./secrets:/etc/entelia/secrets:ro
       - keys:/var/lib/entelia/keys:ro
       - data:/var/lib/entelia/data
-    # bubblewrap makes its own namespaces, which Docker's default profiles forbid
-    security_opt: ["no-new-privileges:true", "seccomp:unconfined", "apparmor:unconfined"]
+    # bubblewrap makes its own namespaces and /proc, which Docker's default profiles and its masked
+    # /proc forbid. The container still has no capability and no root user
+    security_opt: ["no-new-privileges:true", "seccomp:unconfined", "apparmor:unconfined", "systempaths=unconfined"]
 volumes: {keys: {}, engine: {}, data: {}}
