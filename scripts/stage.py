@@ -71,7 +71,11 @@ def wheels(src: Path, out: Path) -> None:
     lines = [ln for ln in found.stdout.splitlines() if not ln.startswith("#")]
     (out / "requirements.txt").write_text("\n".join(lines) + "\n")
     shutil.rmtree(out / "third-party", ignore_errors=True)
+    # wheels for the same old glibc as the Engine's, not for the machine that builds
     run("uvx", "--python", PYTHON, "pip", "download", "-q", "--only-binary", ":all:", "--require-hashes", "--no-deps",
+        "--python-version", PYTHON, "--implementation", "cp", "--abi", "cp312", "--abi", "abi3", "--abi", "none",
+        *(x for t in ("2_28", "2_17", "2014", "2_12", "2_5") for x in
+          ("--platform", f"manylinux{'' if t == '2014' else '_'}{t}_{platform.machine()}")),
         "-r", out / "requirements.txt", "-d", out / "third-party")
 
 
