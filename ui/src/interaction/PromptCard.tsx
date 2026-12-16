@@ -1,8 +1,9 @@
 // A question of the agent's, and the person's answer to it.
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { Button } from "../components/Button";
 import { TextArea } from "../components/Field";
 import { ExternalLink } from "../components/Markdown";
+import { draft } from "../lib/drafts";
 import { readPrompt, type Ask } from "../lib/prompts";
 import { command, imperative, permission } from "../lib/tools";
 import { callOf } from "../lib/asking";
@@ -52,7 +53,15 @@ function Settled({ p, ask, action }: { p: SessionPrompt; ask: Ask; action: Promp
 
 export function PromptCard({ p }: { p: SessionPrompt }) {
   const action = useApp((s) => s.actions[p.prompt]);
-  const [text, setText] = useState("");
+  // kept for the tab, as a message is: the card may move while the person writes
+  const [text, setState] = useState(() => draft.get(`prompt/${p.prompt}`));
+  const setText = (t: string) => {
+    setState(t);
+    draft.set(`prompt/${p.prompt}`, t);
+  };
+  useEffect(() => {
+    if (p.status !== "pending") draft.set(`prompt/${p.prompt}`, "");
+  }, [p.prompt, p.status]);
   const id = useId();
   // the question has a shortened input; the conversation has all of it
   const call = useApp((s) => callOf(s, p));

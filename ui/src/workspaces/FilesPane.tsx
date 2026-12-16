@@ -120,7 +120,7 @@ function Folder({ path, full, back }: { path: string; full: string; back?: () =>
       const fields = file.size <= MAX_OPEN ? writeFields(new Uint8Array(await file.arrayBuffer())) : null;
       if (!fields) return mark(file, { state: "failed", error: `It is ${size(file.size)}, more than one upload takes.` });
       mark(file, { state: "sending" });
-      await core.file("write", `${full}/${file.name}`, fields);
+      await core.file("write", `${full}/${file.name}`, fields, "text" in fields ? file.size : fields.data.length);
       mark(file, { state: "done" });
       void load();
     } catch (e) {
@@ -247,7 +247,7 @@ function FileView({ path, full, size: bytes, back }: { path: string; full: strin
   useEffect(() => {
     if (large) return;
     let on = true;
-    core.file<{ data: string }>("read", full, { encoding: "base64" }).then(
+    core.file<{ data: string }>("read", full, { encoding: "base64" }, bytes * 1.4).then(
       (r) => on && setData(fromBase64(r.data)),
       (e) => on && setError(message(e)),
     );

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { api, begin, box, enter, expect, host, idle, log, say, test } from "./lib";
@@ -120,7 +121,7 @@ test("says when a session is open in too many places, and lets the person close 
   let full = false;
   for (let i = 0; !full && i < 400; i++) {
     const v = await api("GET", `/v1/sessions/${id}/lanes`);
-    const r = await api("PUT", `/v1/sessions/${id}/lanes/filler-${i}`, { kind: "work", at: v.next_seq, generation: v.generation });
+    const r = await api("PUT", `/v1/sessions/${id}/lanes/${randomBytes(16).toString("hex")}`, { kind: "work", at: v.next_seq, generation: v.generation });
     full = r.error === "lanes";
     await page.waitForTimeout(100); // a reserve is in the record a moment later
   }
