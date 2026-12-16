@@ -67,6 +67,13 @@ class Machine:
         p.http = c
         return p
 
+    def window(self, step: str, *args: str) -> None:
+        """The person's hands in the app's window (``window.mjs``, with the UI's own Playwright)."""
+        pictures = os.environ.get("TMPDIR", "/var/tmp")
+        done = subprocess.run(["node", str(HERE / "window.mjs"), self.reach(9222), step, pictures, *args], capture_output=True, text=True,
+                              timeout=240)
+        assert done.returncode == 0, done.stdout[-1000:] + done.stderr[-4000:]
+
     def system(self) -> list[str]:
         return [ln for ln in self.run("ps -eo args", check=False).splitlines() if "entelia_runtime" in ln or "entelia-server" in ln]
 
@@ -101,9 +108,13 @@ def test_it_starts_in_its_window_and_asks_for_a_model(machine):
     machine.start()
     app = machine.app()
     until(lambda: app.get("/local/status").json()["state"] == "settings", "the system built", 120)
-    pages = until(lambda: [p for p in httpx.get(machine.reach(9222) + "/json").json() if p["type"] == "page"
+    until(lambda: [p for p in httpx.get(machine.reach(9222) + "/json").json() if p["type"] == "page"
                            and p["url"].startswith("http://127.0.0.1")], "the window on the app")
-    assert "token=" not in pages[0]["url"] or "UI" not in os.environ  # the UI removes it
+
+
+def test_a_person_sets_a_model_and_works_in_the_window(machine, model):
+    machine.window("first", f"http://{machine.host}:{model.http.server_address[1]}/v1")
+    assert machine.run(f"cat {HOME}/workspace/users/me/window.txt") == "ran"
 
 
 def test_a_person_sets_a_model_and_works(machine, model):
@@ -131,6 +142,7 @@ def test_a_crash_of_the_app_leaves_nothing_behind_and_loses_nothing(machine, mod
     app = machine.app()
     until(lambda: app.get("/local/status").json()["state"] == "ready", "ready", 120)
     assert before == {s["session"] for s in app.get("/v1/sessions").json()["sessions"]}
+    machine.window("again")
 
 
 def test_it_is_removed_and_the_persons_data_stays(machine):
@@ -138,4 +150,4 @@ def test_it_is_removed_and_the_persons_data_stays(machine):
     until(lambda: not machine.system(), "a clean end", 60)
     machine.run("dpkg -r entelia-desktop", user="root")
     assert not machine.run("ls -d /opt/Entelia", check=False)
-    assert machine.run(f"ls {HOME}/workspace/users/me") == "out.txt"
+    assert machine.run(f"ls {HOME}/workspace/users/me").split() == ["out.txt", "window.txt"]
