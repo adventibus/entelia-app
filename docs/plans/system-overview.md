@@ -270,6 +270,14 @@ SEL-side follow-ups: typed nested state in the Agent; `Server`'s duck typing on 
 
 ## 6. Known caveats
 
+- **Workspace W0 mismatch.** Formal v0.1.2's W0 forbids forgetting the scope of a closed end,
+  which the SEL's `Forgets` does. The Formal session's proposal (entelia-formal
+  `docs/sel-lifecycle-review`, not approved) changes W0 to allow it. Until then it is a known
+  mismatch in the contract table.
+- **SEL-03 §5 Formal text** is superseded by that same proposal, pending the user's decision. The
+  implementation follows its points: identity and responder last as long as the T0 record entry;
+  SEL-18 uniqueness is over the whole retained history; the asker's `responders` is apart from
+  U's own policy.
 - The directive's "Where things stand" (F.7) predates the releases of 2026-12-16: Formal is
   released, the Engine merged as a beta, E-01 done.
 - Performance figures are single runs until E-08.
