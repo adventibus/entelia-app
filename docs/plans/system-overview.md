@@ -85,7 +85,7 @@ phases over eight gates:
 |---|---|---|---|
 | 1 | G0 | contract table; failing tests for SEL-01, SEL-02 | **done** |
 | 2 | G1, G2 | Engine hardening (E-01…E-09), conformance (C-01…C-06) | **in progress** (E-01, E-02, E-09 merged) |
-| 3 | G3 | SEL-01, SEL-02, SEL-03, SEL-04 fixes | revision 3 approved in principle; revision 4 corrections done; tests ready |
+| 3 | G3 | SEL-01, SEL-02, SEL-03, SEL-04 fixes | SEL-01 fixed; SEL-02 construction approved (rev. 4) with R9 corrected (rev. 5); tests ready |
 | 4 | G4, G5 | shared-service reclamation, nine packages to criteria, real backends, longevity | open |
 | 5 | G6 | security, Console and observability, backup and DR | open |
 | 6 | G7 | release candidate: long runs, fault injection, reproducible install | open |
@@ -122,6 +122,10 @@ Milestone 1 (engine, SDK, oracle) and its hardening, then 0.1.2:
 - **E-02** (PR #55, merged `f3197df`): checkpoints stored as `[index, content, sha256]`; a damaged
   or misplaced checkpoint is refused by restore, `state_at`, verify and forget (before, restore
   installed it); tests for misplaced, damaged and missing bases.
+- **Schema 7** (PR #56, merged `f0cb2e6`): E-02 had changed the checkpoint format under schema 6,
+  so stores written before it were refused. The 6 → 7 upgrade checks the base against its digest
+  (refused, store unchanged, if missing or changed), seals it, and drops the other checkpoints
+  (derived data). Tested on a genuine store written by the previous build, with a nonzero horizon.
 
 Verification at `develop` (other session's gate run, 2026-12-16): fmt, clippy, `cargo test
 --workspace`, Python SDK 329 passed with 82 histories conforming, examples 11, system 13,
@@ -174,7 +178,7 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 ### G1 Engine and store
 - [x] E-01 forget with `expected_generation`.
 - [x] E-09 generation-fenced inputs — merged (#54) after the requested pre-merge checks.
-- [x] E-02 checkpoint integrity and wrong-base tests — merged (#55).
+- [x] E-02 checkpoint integrity and wrong-base tests — merged (#55); schema 7 upgrade of pre-E-02 stores (`fix/checkpoint-upgrade`), tested on a store written by the build before it.
 - [ ] E-03 a crash at every store point.
 - [ ] E-04 horizon, restore and right consistency.
 - [ ] E-05 corruption detection and safe refusal.
@@ -190,7 +194,7 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 - [ ] C-06.
 
 ### G3 SEL correctness (release blockers)
-- [ ] SEL-01: a release removes only `done`; `intent`/`uncertain` kept; checker fixed independently; T0″ for closed ends.
+- [x] SEL-01: a release removes only `done`; `intent`/`uncertain` kept; checker fixed independently (`[tool/unsettled-removed]`). T0″ for closed ends stays the F.6/L-02 reclamation gap.
 - [ ] SEL-02: request identity `(session, seq)` by lanes — revision 3 approved in principle; revision 4 (`ac9652a`) makes the required corrections (R0 several inputs per commit, `lane_close` vs `close`, control lanes outside work quotas, tagged checker tests, fixtures); next: build R0–R10, gateway, checker §7; remove `LANES`/`SEL02`/`ACK` markers as they pass.
 - [ ] SEL-03: Interaction responses in the request lifecycle (P0).
 - [ ] SEL-04: effect classes, stable external call ID, operator procedure for `uncertain`; a channel surviving a restore with its key counter rolled back can reuse a channel/key pair, so no cross-generation deduplication is claimed until verified; until then live restore of SEL sessions restricted.
@@ -228,6 +232,18 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 - [ ] Cluster (OCI images, Helm, Kubernetes).
 
 ---
+
+### SDK (review of 2026-12-16, through the SEL executors)
+The SEL is written wholly in the declarative Program API: no hand-built steps, codecs or Level-1
+programs. Generic gaps, to fix in the SDK (not the SEL):
+- [ ] SDK-A: one stated rule for effects in transition bodies (sdk.md §5 and §7 read two ways); document how often guards and bodies run; expose `tx.right`, `tx.n` and the lease on the transaction instead of ambient `current()`.
+- [ ] SDK-B: a `RetryLater(after_ms)` signal, so a backend's "try later" is not counted as a program failure; failure logs with tracebacks.
+- [ ] SDK-C (external SDK-02): per-commit budgets (messages, steps, bytes, time), continuing in the next commit; an oversized commit is retried with backoff and never shrinks.
+- [ ] SDK-D (SDK-01): a hung activation keeps its worker slot; slot reclamation or process supervision.
+- [ ] SDK-E (SDK-04): state schema versions and migration (`worker-package.md` lists them as not implemented).
+- [ ] SDK-F: public replacements for the private internals the SEL uses (`_omitted`, `_field_codecs`, `_invariants`, `_initials`, `_rules`, `entelia.rules`); an in-process test driver (`settle`) instead of seven copies in the SEL's tests.
+- [ ] SDK-G (SDK-06/07): metrics and tracing in the runtime; an SDK↔Engine compatibility statement per release.
+SEL-side follow-ups: typed nested state in the Agent; `Server`'s duck typing on `low`; the gateway on `ExternalClient` with `expected_generation`.
 
 ## 5. Decisions waiting for the user
 

@@ -564,7 +564,18 @@ conform), examples 11, system 13, system random 13.
 
 **E-02 (Engine, PR #55, merged at `f3197df`).** A restore or `state_at` installed a checkpoint
 damaged on disk or stored at another index. Checkpoints now carry their index and a digest; every
-reader refuses such a one (`Corrupt`, nothing changed). Tests: misplaced, damaged, missing base.
+reader refuses such a one (`Corrupt`, nothing changed). Tests: misplaced, damaged, missing base. E-02 changed
+the format under schema 6, which broke stores written before it; schema 7 (PR #56, `f0cb2e6`)
+upgrades them by checking the base against its digest, sealing it and dropping the other
+checkpoints, or refuses them unchanged. Tested on a store written by the build at `49ce692`.
+
+**SEL-01 (entelia-sel `87c2a2a`).** Fixed: a release removes only `done` entries; `tool_records`
+reports an `intent` or `uncertain` removed by a release (`[tool/unsettled-removed]`).
+
+**Request identity revision 5 (entelia-sel `60a78ab`).** Revision 4's construction and R0–R8, R10
+approved; R9 corrected: every control request is its own request; control entries count toward
+the session limits with a headroom work cannot use; `end`, release and `lane_close` pass every
+limit; the fixtures follow the control-lane limit and explicit delegation.
 
 **Request identity revision 4 (entelia-sel `ac9652a`).** The corrections required with the
 approval in principle of revision 3: R0 (several reserves, requests, releases and lane closes in
