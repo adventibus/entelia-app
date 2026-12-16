@@ -2,14 +2,14 @@
 # the Engine is the single writer of its store.
 apiVersion: apps/v1
 kind: StatefulSet
-metadata: {name: {{ .Release.Name }}-core, labels: {{- include "entelia.labels" . | nindent 4 }}}
+metadata: {name: {{ .Release.Name }}-core, labels: { {{- include "entelia.labels" . }} }}
 spec:
   serviceName: {{ .Release.Name }}-engine
   replicas: 1
   selector: {matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: core}}
   template:
     metadata:
-      labels: {app.kubernetes.io/component: core, {{ include "entelia.labels" . | replace "\n" ", " }}}
+      labels: {app.kubernetes.io/component: core, {{ include "entelia.labels" . }} }
       annotations: {checksum/config: {{ toYaml .Values.deployment | sha256sum }}}
     spec:
       {{- include "entelia.pod" . | nindent 6 }}
@@ -48,7 +48,7 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: {{ .Release.Name }}-engine, labels: {{- include "entelia.labels" . | nindent 4 }}}
+metadata: {name: {{ .Release.Name }}-engine, labels: { {{- include "entelia.labels" . }} }}
 spec:
   selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: core}
   ports: [{name: engine, port: 8700, targetPort: engine}]
@@ -56,7 +56,7 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: {{ .Release.Name }}-web, labels: {{- include "entelia.labels" . | nindent 4 }}}
+metadata: {name: {{ .Release.Name }}-web, labels: { {{- include "entelia.labels" . }} }}
 spec:
   selector: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: core}
   ports: [{name: http, port: 8080, targetPort: http}]
@@ -64,7 +64,7 @@ spec:
 # Only this release's pods reach the Engine; the app's port is open to the ingress.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: {name: {{ .Release.Name }}-core, labels: {{- include "entelia.labels" . | nindent 4 }}}
+metadata: {name: {{ .Release.Name }}-core, labels: { {{- include "entelia.labels" . }} }}
 spec:
   podSelector: {matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}, app.kubernetes.io/component: core}}
   policyTypes: [Ingress]
@@ -78,7 +78,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: {{ $.Release.Name }}
-  labels: {{- include "entelia.labels" $ | nindent 4 }}
+  labels: { {{- include "entelia.labels" $ }} }
   annotations: {{- toYaml .annotations | nindent 4 }}
 spec:
   {{- with .className }}

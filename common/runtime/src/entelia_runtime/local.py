@@ -24,7 +24,7 @@ from typing import Any, Callable
 import httpx
 
 from . import bootstrap, config
-from .config import POOLS, Deployment, SettingsError, engine_files, engine_init, make_keys, once, write
+from .config import POOLS, Deployment, SettingsError, engine_files, engine_init, make_keys, once, python_module, write
 
 PRINCIPAL = "me"
 LOG_BYTES = 10 << 20  # a log larger than this at a part's start is kept as one older file
@@ -165,9 +165,9 @@ class Supervisor:
         self._spawn("engine", [str(self.server_bin), "serve", "--config", "server.toml"], self.home / "server")
 
     def _start_worker(self, pool: str) -> None:
-        self._spawn(f"worker-{pool}", [
-            self.d.python, "-m", "entelia_runtime", "worker", pool, self.d.engine,
-            str(self.d.keys / "worker.token"), str(self.home / "worker.json")])
+        self._spawn(f"worker-{pool}", python_module(
+            self.d.python, "entelia_runtime", "worker", pool, self.d.engine, str(self.d.keys / "worker.token"),
+            str(self.home / "worker.json")))
 
     def _start(self, name: str) -> None:
         self._start_engine() if name == "engine" else self._start_worker(name.removeprefix("worker-"))

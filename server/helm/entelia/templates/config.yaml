@@ -3,7 +3,7 @@
 {{- $own := dict "engine" (printf "http://%s-engine:8700" .Release.Name) "gateway" (printf "http://%s-web:8080" .Release.Name) }}
 apiVersion: v1
 kind: ConfigMap
-metadata: {name: {{ .Release.Name }}-config, labels: {{- include "entelia.labels" . | nindent 4 }}}
+metadata: {name: {{ .Release.Name }}-config, labels: { {{- include "entelia.labels" . }} }}
 data:
   deployment.yaml: |
     {{- toYaml (merge $own $d) | nindent 4 }}
@@ -15,7 +15,7 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: {{ $name }}
-  labels: {{- include "entelia.labels" . | nindent 4 }}
+  labels: { {{- include "entelia.labels" . }} }
   annotations: {helm.sh/resource-policy: keep}  # the deployment's identity: its store needs the same ones
 data:
   {{- range $k := list "worker.token" "admin.token" "exposure.token" "assertion.key" "stream.key" }}

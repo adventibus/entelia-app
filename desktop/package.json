@@ -1,16 +1,29 @@
 {
   "name": "entelia-desktop",
+  "productName": "Entelia",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The Entelia desktop app: the agent system on this machine",
+  "description": "The Entelia agent system on this machine",
+  "author": "The Entelia authors <noreply@users.noreply.github.com>",
+  "homepage": "https://github.com/adventibus/entelia-app",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "bundle": "python3 packaging/bundle.py",
+    "dist": "npm run bundle && electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "45.3.2",
-    "playwright-core": "1.57.0"
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.adventibus.entelia",
+    "productName": "Entelia",
+    "directories": { "output": "dist" },
+    "files": ["src/**/*", "package.json"],
+    "extraResources": [{ "from": "build/runtime", "to": "runtime" }],
+    "linux": { "target": ["AppImage", "deb"], "category": "Office", "artifactName": "entelia-${version}-linux-${arch}.${ext}" }
   }
 }

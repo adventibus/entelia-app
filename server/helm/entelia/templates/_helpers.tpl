@@ -1,6 +1,5 @@
 {{- define "entelia.labels" -}}
-app.kubernetes.io/name: entelia
-app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/name: entelia, app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- define "entelia.image" -}}
 image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"

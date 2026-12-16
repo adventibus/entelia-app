@@ -32,6 +32,12 @@ POOLS = {  # each pool its own Worker process, hosting only these packages
 }
 
 
+def python_module(python: str, module: str, *args: str) -> list[str]:
+    """A command for ``module`` in this deployment's Python: isolated from the person's own packages
+    if this process is."""
+    return [python, *(["-I"] if sys.flags.isolated else []), "-m", module, *args]
+
+
 class SettingsError(ValueError):
     """The choices cannot configure a system; the text says which one and why."""
 
@@ -162,8 +168,8 @@ class Deployment:
                "sandbox_drivers": {"deployment": "entelia_runtime.sandbox:selected"},
                "sandbox_runtime": c.get("sandbox", "off"),
                "model_drivers": {"deployment": "entelia_runtime.model:Configured"},
-               "mcp_servers": {"tools": {"command": [self.python, "-m", "entelia_runtime.mcp_hub",
-                                                     str(self.home / "mcp.json")],
+               "mcp_servers": {"tools": {"command": python_module(self.python, "entelia_runtime.mcp_hub",
+                                                                 str(self.home / "mcp.json")),
                                          # MCP clients start a server with a bare environment
                                          "env": {k: os.environ[k] for k in ("PYTHONPATH", "SYSTEMROOT") if k in os.environ}}}}
         if m := c.get("model"):
