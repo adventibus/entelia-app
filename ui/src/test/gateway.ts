@@ -2,7 +2,7 @@
 // generation fencing, release, files, prompts, conversations archived as the Agent archives them.
 // Written from entelia_session/gateway.py, user.py and lanes.py; the real ones are used end to end.
 import { createHash } from "node:crypto";
-import type { LaneKind, Outcome } from "../api/types";
+import type { LaneKind, Outcome, Prompt } from "../api/types";
 
 interface Entry {
   op: string;
@@ -11,6 +11,7 @@ interface Entry {
   body: string;
   status: string;
   out?: Outcome;
+  own?: boolean;
   conversation?: string;
   observation?: unknown;
 }
@@ -31,7 +32,9 @@ const canonical = (v: unknown): string =>
 export class FakeSession {
   lanes: Record<string, LaneState> = {};
   requests: Record<string, Entry> = {};
-  prompts: { prompt: string; question: string; status: string; answer?: unknown; by?: string }[] = [];
+  prompts: ({ prompt: string; question: string; status: string } & Partial<Prompt>)[] = [];
+  /** Numbers refused for want of room after a 202. */
+  full = new Set<number>();
   nextSeq = 0;
   ending = false;
   conversations: Record<string, { open: boolean; seq: number; prev: string }> = {};
@@ -46,7 +49,15 @@ export class FakeGateway {
   journal = 10;
   laneSize = 1024;
   maxWorkLanes = 16;
-  files = new Map<string, string>();
+  files = new Map<string, string | Buffer>();
+  /** The bytes one read answers at most, as text; as base64 three quarters of it. */
+  mostRead = 1_100_000;
+  /** R9: what a session holds (requests and answers), and what one request may have. */
+  room = Infinity;
+  mostRequest = Infinity;
+  /** The want of room is found only after the 202. */
+  lateQuota = false;
+  onRead: (path: string, offset: number) => void = () => {};
   sessions = new Map<string, FakeSession>();
   tokens: Record<string, string> = { tok: "alice" };
   log: { method: string; path: string; body: Record<string, unknown> }[] = [];
@@ -125,9 +136,13 @@ export class FakeGateway {
     return new Response(events().map((e) => `id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { status: 200 });
   }
 
-  delta(session: string, turn: number, n: number, rest: Record<string, unknown>): void {
+  held(s: FakeSession): number {
+    return Object.values(s.requests).reduce((n, r) => n + r.body.length + JSON.stringify(r.out ?? null).length, 0);
+  }
+
+  delta(session: string, conversation: string, turn: number, n: number, rest: Record<string, unknown>): void {
     const s = this.session(session);
-    s.stream.push({ id: (s.stream.at(-1)?.id as number | undefined ?? s.streamFirst - 1) + 1, turn, n, ...rest, committed: false });
+    s.stream.push({ id: (s.stream.at(-1)?.id as number | undefined ?? s.streamFirst - 1) + 1, conversation, turn, n, ...rest, committed: false });
   }
 
   private route(method: string, path: string, body: Record<string, unknown>, bearer: string): [number, unknown] {
@@ -147,7 +162,7 @@ export class FakeGateway {
     const s = this.sessions.get(sid);
     if (!s) return [404, { error: "unknown_session" }];
     if (rest.length === 0) return [200, { ready: !s.ending, ended: s.ending, ...meta }];
-    if (rest[0] === "prompts" && method === "GET") return [200, { prompts: s.prompts, ...meta }];
+    if (rest[0] === "prompts" && method === "GET") return [200, { prompts: s.prompts.map((p) => ({ kind: "question", conversation: null, ...p })), ...meta }];
     if (rest[0] === "lanes" && rest.length === 1) return [200, { next_seq: s.nextSeq, lanes: Object.entries(s.lanes).map(([id, l]) => this.laneView(s, id, l)), ...meta }];
     if (rest[0] === "lanes" && method === "GET") return [200, { ...this.status(s, rest[1]!, Number(rest[3])), ...meta }];
     if (body.generation !== this.generation) return [409, { error: "generation_changed", generation: this.generation }];
@@ -196,8 +211,9 @@ export class FakeGateway {
     const l = s.lanes[lane];
     const r = s.requests[seq];
     if (!l) return { status: "unknown" };
-    if (r && r.lane === lane) return { status: r.status, ...(r.out ? { result: r.out } : {}), ...(r.conversation ? { conversation: r.conversation } : {}), ...(r.observation ? { observation: r.observation } : {}) };
-    return { status: seq < l.low ? "retired" : "unknown" };
+    if (r && r.lane === lane) return { status: r.status, ...(r.out ? { result: r.out } : {}), ...(r.own ? { own: true } : {}), ...(r.conversation ? { conversation: r.conversation } : {}), ...(r.observation ? { observation: r.observation } : {}) };
+    if (seq < l.low) return { status: "retired" };
+    return s.full.has(seq) ? { status: "refused", reason: "quota" } : { status: "unknown" };
   }
 
   private take(s: FakeSession, sid: string, principal: string, body: Record<string, unknown>): [number, unknown] {
@@ -211,6 +227,13 @@ export class FakeGateway {
     if (s.ending && !["respond", "end"].includes(op)) return [409, { error: "ended" }];
     const same = JSON.stringify({ ...body, generation: 0, key: 0 });
     if (s.requests[seq]) return [202, { seq }];
+    if (same.length > this.mostRequest) return [413, { error: "too_large", max_bytes: this.mostRequest }];
+    if (kindOf(op) === "work" && this.held(s) + same.length > this.room) {
+      if (!this.lateQuota) return [429, { error: "quota" }];
+      s.full.add(seq);
+      return [202, { seq }];
+    }
+    s.full.delete(seq);
     const r: Entry = { op, lane: body.lane as string, seq, body: same, status: "done" };
     s.requests[seq] = r;
     const conv = body.conversation as string | undefined;
@@ -219,7 +242,10 @@ export class FakeGateway {
       s.conversations[id] = { open: true, seq: 0, prev: "" };
       r.out = { ok: { conversation: id } };
       r.conversation = id;
-    } else if (op === "file") r.out = this.file(body);
+    } else if (op === "file") {
+      r.out = this.file(body);
+      if (body.action === "read" && this.held(s) > this.room) Object.assign(r, { out: { refused: "quota" }, own: true });
+    }
     else if (op === "end") {
       s.ending = true;
       r.out = { ok: {} };
@@ -265,14 +291,23 @@ export class FakeGateway {
       case "list":
         return { ok: { names: [...new Set(under.map((p) => p.slice(path.length + 1).split("/")[0]!))].sort() } };
       case "read": {
-        const text = this.files.get(path);
-        if (text === undefined) return { refused: "not_found" };
-        return { ok: b.encoding === "base64" ? { data: Buffer.from(text).toString("base64") } : { text } };
+        const offset = (b.offset as number | undefined) ?? 0;
+        this.onRead(path, offset);
+        const file = this.files.get(path);
+        if (file === undefined) return { refused: "not_found" };
+        const all = Buffer.from(file as string);
+        const most = b.encoding === "base64" ? Math.floor((this.mostRead * 3) / 4) : this.mostRead;
+        const length = (b.length as number | undefined) ?? most;
+        const part = "offset" in b || "length" in b;
+        if (Math.min(length, all.length) > most || (!part && all.length > most)) return { refused: `too_large: ${all.length} bytes, at most ${most} in one read: read it in parts with offset and length` };
+        const cut = part ? all.subarray(offset, offset + length) : all;
+        const at = part ? { size: all.length, next: offset + cut.length } : {};
+        return { ok: b.encoding === "base64" ? { data: cut.toString("base64"), ...at } : { text: cut.toString(), ...at } };
       }
       case "stat":
-        return this.files.has(path) ? { ok: { kind: "file", size: this.files.get(path)!.length } } : under.length ? { ok: { kind: "dir" } } : { refused: "not_found" };
+        return this.files.has(path) ? { ok: { kind: "file", size: Buffer.from(this.files.get(path) as string).length } } : under.length ? { ok: { kind: "dir" } } : { refused: "not_found" };
       case "write":
-        this.files.set(path, b.encoding === "base64" ? Buffer.from(String(b.data), "base64").toString() : String(b.text));
+        this.files.set(path, b.encoding === "base64" ? Buffer.from(String(b.data), "base64") : String(b.text));
         return { ok: {} };
       case "delete":
         return { ok: { deleted: this.files.delete(path) } };

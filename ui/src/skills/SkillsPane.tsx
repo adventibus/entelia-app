@@ -37,7 +37,7 @@ function SkillList() {
       const read = await Promise.all(
         names.map(async (folder): Promise<Entry | null> => {
           try {
-            const { text } = await core.file<{ text: string }>("read", `${dir}/${folder}/SKILL.md`);
+            const text = await core.readText(`${dir}/${folder}/SKILL.md`);
             const meta = frontMatter(text);
             return meta ? { folder, description: meta.description } : { folder, description: null, bad: true };
           } catch (e) {
@@ -201,8 +201,8 @@ function SkillView({ name }: { name: string }) {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   useEffect(() => {
-    core.file<{ text: string }>("read", `${dir}/${name}/SKILL.md`).then(
-      (r) => setText(r.text),
+    core.readText(`${dir}/${name}/SKILL.md`).then(
+      setText,
       (e) => setError(message(e)),
     );
   }, [dir, name]);

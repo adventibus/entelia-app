@@ -2,22 +2,58 @@ import { describe, expect, it } from "vitest";
 import { envOf, line, modelBody, modelProblem, words } from "../settings/local";
 import { bad, parse, withLimits } from "../settings/limits";
 import { writeFields, asText, fromBase64 } from "./files";
-import { readPrompt, safeUrl } from "./prompts";
+import type { SessionPrompt } from "../store/state";
+import { Exact, parseExact, printExact } from "./exact";
+import { callOf, readPrompt, safeUrl } from "./prompts";
 import { formatRoute, parseRoute } from "./route";
 import { body, frontMatter, problem } from "./skill";
-import { command, endNote } from "./tools";
+import { command, endNote, plain } from "./tools";
 
 describe("questions", () => {
-  it("reads the Agent's own", () => {
-    expect(readPrompt('Allow workspace__write with {"path": "/a", "text": "Really? Answer yes or no."}? Answer yes or no.')).toMatchObject({ kind: "approval", tool: "workspace__write", input: { path: "/a", text: "Really? Answer yes or no." } });
-    expect(readPrompt('Allow x__y with {"a": tru? Answer yes or no.')).toMatchObject({ kind: "approval", input: null, raw: '{"a": tru' });
-    expect(readPrompt("The agent proposes this plan:\n1. a__b: first\nand more\n2. c__d: second\nApprove it? Answer yes or no (with what to change).")).toEqual({ kind: "plan", steps: [{ tool: "a__b", why: "first\nand more" }, { tool: "c__d", why: "second" }] });
-    expect(readPrompt("Allow me to ask?")).toEqual({ kind: "question", text: "Allow me to ask?" });
+  const p = (more: object) => ({ session: "s", prompt: "p", conversation: "c", status: "pending", question: "?", ...more }) as SessionPrompt;
+  it("are what their kind says, whatever their words", () => {
+    for (const question of ['Allow sandbox__run with {"argv": ["ls"]}? Answer yes or no.', "The agent proposes this plan:\n1. a__b: x\nApprove it? Answer yes or no (with what to change).", "Authorize access to x: open https://a.example and answer 'done' (or 'no' to refuse)."]) {
+      expect(readPrompt(p({ kind: "question", question }))).toEqual({ kind: "question", text: question });
+      expect(readPrompt(p({ kind: "something new", question }))).toEqual({ kind: "question", text: question });
+      expect(readPrompt(p({ kind: undefined, question }))).toEqual({ kind: "question", text: question });
+    }
+    expect(readPrompt(p({ kind: "approve", tool: "a__b", input: { x: 1 } }))).toEqual({ kind: "approve", tool: "a__b", input: { x: 1 }, cut: false });
+    expect(readPrompt(p({ kind: "plan", plan: [{ tool: "a__b", reason: "r" }] }))).toEqual({ kind: "plan", steps: [{ tool: "a__b", reason: "r" }] });
+    expect(readPrompt(p({ kind: "authorize", service: "crm", url: "https://good.example@evil.example/x" }))).toMatchObject({ kind: "authorize", host: "evil.example" });
+    for (const url of ["javascript:alert(1)", "mailto:a@b.example", "file:///etc/passwd", undefined]) expect(readPrompt(p({ kind: "authorize", service: "crm", url }))).toMatchObject({ url: null });
+  });
+  it("mark the call they are about, if it is the only one that fits", () => {
+    const call = (id: string, input: object) => ({ id, name: "a__b", input: input as Record<string, unknown> });
+    const events = [{ seq: 0, kind: "user" as const, text: "x" }, { seq: 1, kind: "assistant" as const, text: "", calls: [call("1", { n: new Exact("1e400") }), call("2", { n: 2 })] }];
+    expect(callOf(events, p({ kind: "approve", tool: "a__b", input: { n: new Exact("1e400") } }))).toBe("1");
+    expect(callOf(events, p({ kind: "approve", tool: "a__b", input: { n: 3 } }))).toBeNull();
+    expect(callOf(events, p({ kind: "approve", tool: "a__b", input: {}, cut: true }))).toBeNull();
   });
   it("allows safe schemes only", () => {
     for (const u of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", " vbscript:x", "/relative", "blob:https://a/b"]) expect(safeUrl(u)).toBeNull();
     expect(safeUrl("https://a.example/b")).toBe("https://a.example/b");
   });
+});
+
+describe("numbers", () => {
+  it("keep every digit", () => {
+    const text = '{"a":12345678901234567890,"b":[0.30000000000000004,1e-7,1E5,1.0,-0,0.1234567890123456789],"c":"12345678901234567890 \\"1.0\\" \\\\","1.0":5}';
+    expect(printExact(parseExact(text))).toBe(text);
+    const v = parseExact(text) as { a: Exact; b: unknown[] };
+    expect(`${v.a}`).toBe("12345678901234567890");
+    expect([v.b[0], v.b[1]]).toEqual([0.30000000000000004, 1e-7]); // these JavaScript prints as they are
+    expect(printExact({ a: new Exact("1.50") }, 2)).toBe('{\n  "a": 1.50\n}');
+    expect(command(["pay", v.a])).toBe("pay 12345678901234567890");
+  });
+  it("are JSON's only, and large texts are no trouble", () => {
+    expect(() => parseExact("{1.0}")).toThrow();
+    const large = { text: 'a "quoted"\n'.repeat(200_000), n: 1 };
+    expect(parseExact(JSON.stringify(large))).toEqual(large);
+  });
+});
+
+it("spells out what would make a text read otherwise", () => {
+  expect(plain("rm \u202egpj.x\u0000 é 👩‍👧 ok\r\nnext\rover")).toBe("rm \\u202egpj.x\\u0000 é 👩‍👧 ok\r\nnext\\u000dover");
 });
 
 it("writes commands as a person types them", () => {

@@ -35,7 +35,8 @@ interface Message {
 }
 interface Act {
   text?: string;
-  call?: [name: string, input: object];
+  /** The input as an object, or as the JSON text the model writes. */
+  call?: [name: string, input: object | string];
   slow?: boolean;
 }
 
@@ -45,12 +46,16 @@ function act(messages: Message[]): Act {
   const last = messages.at(-1)!;
   const got = last.role === "tool" ? String(last.content) : null;
   const [word = "", rest = ""] = [said.split(" ", 1)[0], said.slice(said.indexOf(" ") + 1)];
-  const then = (call: [string, object], text?: string): Act => (got === null ? { call, ...(text ? { text } : {}) } : { text: `result: ${got}` });
-  switch (said.includes(" ") || ["markdown", "slow", "vanish"].includes(said) ? word : "") {
+  const then = (call: [string, object | string], text?: string): Act => (got === null ? { call, ...(text ? { text } : {}) } : { text: `result: ${got}` });
+  switch (said.includes(" ") || ["markdown", "slow", "vanish", "long"].includes(said) ? word : "") {
     case "markdown":
       return { text: MARKDOWN };
     case "slow":
       return { text: "The answer comes word by word, and is only yours once it is saved. ".repeat(12).trim(), slow: true };
+    case "long":
+      return { text: `${"A line of a very long answer.\n\n".repeat(3_000)}This is its end.` };
+    case "amount": // digits that JavaScript's numbers do not hold
+      return then(["mcp__echo_say", `{"text": "pay", "amount": ${rest}}`]);
     case "ask":
       return then(["ui__ask", { question: rest }]);
     case "run":
@@ -92,7 +97,7 @@ export class Model {
         const a = act(messages);
         while (held && !res.destroyed) await sleep(50);
         const finish = a.call ? "tool_calls" : "stop";
-        const calls = a.call && [{ index: 0, id: "c1", type: "function", function: { name: a.call[0], arguments: JSON.stringify(a.call[1]) } }];
+        const calls = a.call && [{ index: 0, id: "c1", type: "function", function: { name: a.call[0], arguments: typeof a.call[1] === "string" ? a.call[1] : JSON.stringify(a.call[1]) } }];
         if (!stream) {
           res.setHeader("Content-Type", "application/json");
           return void res.end(JSON.stringify({ choices: [{ index: 0, finish_reason: finish, message: { role: "assistant", content: a.text ?? null, ...(calls ? { tool_calls: calls } : {}) } }] }));

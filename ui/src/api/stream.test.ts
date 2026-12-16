@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { applyEvents, NOTHING } from "../lib/stream-text";
+import { applyEvents, NOTHING, received } from "../lib/stream-text";
 import { Unreachable } from "./http";
 import { follow, parseEvents, type StreamEvent } from "./stream";
 
-const delta = (id: number, turn: number, n: number, text: string): StreamEvent => ({ id, turn, n, delta: text });
-const end = (id: number, turn: number, n: number): StreamEvent => ({ id, turn, n, end: true });
+const delta = (id: number, turn: number, n: number, text: string): StreamEvent => ({ id, conversation: "c", turn, n, delta: text });
+const end = (id: number, turn: number, n: number): StreamEvent => ({ id, conversation: "c", turn, n, end: true });
 const sse = (events: unknown[]) => new Response(events.map((e) => `id: 0\ndata: ${JSON.stringify(e)}\n\n`).join(""));
 
 describe("server-sent events", () => {
   it("parses blocks", () => {
-    expect(parseEvents('id: 1\ndata: {"id": 1, "turn": 0, "n": 0, "delta": "a\\nb"}\n\nid: 2\r\ndata: {"id": 2, "turn": 0, "n": 1, "end": true}\r\n\r\n')).toEqual([
+    expect(parseEvents('id: 1\ndata: {"id": 1, "conversation": "c", "turn": 0, "n": 0, "delta": "a\\nb"}\n\nid: 2\r\ndata: {"id": 2, "conversation": "c", "turn": 0, "n": 1, "end": true}\r\n\r\n')).toEqual([
       delta(1, 0, 0, "a\nb"),
       end(2, 0, 1),
     ]);
@@ -81,4 +81,13 @@ describe("streamed text", () => {
     expect(live.turns.get(0)).toEqual([{ text: "ab", ended: false, gap: true }]);
     expect(applyEvents(NOTHING, [delta(7, 0, 3, "later")]).turns.get(0)![0]!.gap).toBe(true);
   });
+});
+
+it("keeps the text of each conversation apart, though their turns have the same number", () => {
+  const at = (conversation: string, id: number, n: number, text: string): StreamEvent => ({ id, conversation, turn: 0, n, delta: text });
+  let live = received({}, "s", [at("a", 0, 0, "Hel"), at("b", 1, 0, "Good "), at("a", 2, 1, "lo"), at("b", 3, 1, "day")]);
+  expect(live["s/a"]!.turns.get(0)![0]!.text).toBe("Hello");
+  expect(live["s/b"]!.turns.get(0)![0]!.text).toBe("Good day");
+  live = received({ ...live, "t/a": live["s/a"]! }, "s", [{ id: 4, gap: { from: 4, to: 9 }, next: 9 }]);
+  expect([live["s/a"], live["s/b"], live["t/a"]].map((l) => l!.turns.get(0)![0]!.gap)).toEqual([true, true, false]); // whose it was is not told
 });

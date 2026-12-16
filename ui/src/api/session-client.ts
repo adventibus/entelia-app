@@ -10,9 +10,17 @@
 // - three lanes: conversations and files use a work lane each, so that a message at work for minutes
 //   does not keep hundreds of answered file requests from being released;
 // - it releases what was read (`consumed`) by itself, up to its first unread request;
+// - a request the session has no room for (R9 `quota`: nothing was done) is sent again a few times under
+//   its own number, each time after a release of what was read; then it is the caller's;
 // - its lanes and unread requests can be saved and taken up again by the same browser (slots.ts).
 import { isGatewayDown, Unreachable, type Answer, type Call } from "./http";
 import type { LaneKind, LanesView, LaneView, Outcome, RequestStatus } from "./types";
+
+/** How often a request that found no room is sent again, and how long the first of these waits (ms). */
+const ROOM_TRIES = 3;
+const ROOM_WAIT_MS = 500;
+/** A request sent again still reads `refused` until the session takes it: how long that may be (ms). */
+const ROOM_SETTLE_MS = 5_000;
 
 /** The requests a control lane takes (R9). */
 const CONTROL = ["respond", "stop", "close", "end"];
@@ -61,15 +69,20 @@ export interface Sent {
   consumed: boolean;
 }
 
+/** Nothing was done. `max`: the bytes one such request may have (`too_large`). */
+export type NotTaken = { kind: "refused"; status: number; error: string; max?: number };
+
 export type Posted =
   | { kind: "sent" }
-  /** Not taken, and never will be: nothing was submitted. */
-  | { kind: "refused"; status: number; error: string }
+  | NotTaken
   /** No answer, or not the gateway's: it may or may not have been taken. */
   | { kind: "unconfirmed" };
 
 export type Settled =
-  | { kind: "done"; result: Outcome; conversation?: string }
+  /** `own`: the session's own answer, not a service's. */
+  | { kind: "done"; result: Outcome; own?: boolean; conversation?: string }
+  /** Taken in (202), and then there was no room for it (`quota`). */
+  | NotTaken
   | { kind: "observed"; observation: NonNullable<RequestStatus["observation"]> }
   /** The generation changed and nothing is known of it: it may or may not have been carried out. */
   | { kind: "unknown" }
@@ -88,6 +101,8 @@ export interface Options {
   /** How long a request may stay `unknown` in its own generation before it counts as not taken. */
   missingMs?: number;
   releaseMs?: number;
+  roomMs?: number;
+  roomSettleMs?: number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   now?: () => number;
   id?: () => string;
@@ -112,6 +127,8 @@ export const randomId = (): string => Array.from(crypto.getRandomValues(new Uint
 
 export const groupOf = (body: Body): Group => (CONTROL.includes(body.op) ? "control" : body.op === "file" ? "files" : "chat");
 const kindOf = (group: Group): LaneKind => (group === "control" ? "control" : "work");
+const numberOf = (v: unknown): number | undefined => (typeof v === "number" ? v : undefined);
+const NO_ROOM: NotTaken = { kind: "refused", status: 429, error: "quota" };
 const errorOf = (a: Answer): string => (typeof a.body?.error === "string" ? (a.body.error as string) : `http_${a.status}`);
 
 export class SessionClient {
@@ -119,6 +136,9 @@ export class SessionClient {
   private readonly current = new Map<Group, Lane>();
   private readonly reserving = new Map<Group, Promise<Lane>>();
   readonly sent = new Map<string, Sent>();
+  /** How often each request without room was sent again. */
+  private readonly tries = new Map<string, number>();
+  private readonly sentAgain = new Map<string, number>();
   private releaseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly o: Required<Omit<Options, "save">> & Pick<Options, "save">;
 
@@ -127,7 +147,7 @@ export class SessionClient {
     private readonly call: Call,
     options: Options,
   ) {
-    this.o = { pollMs: 200, laneTimeoutMs: 60_000, missingMs: 20_000, releaseMs: 2_000, sleep, now: () => performance.now(), id: randomId, ...options };
+    this.o = { pollMs: 200, laneTimeoutMs: 60_000, missingMs: 20_000, releaseMs: 2_000, roomMs: ROOM_WAIT_MS, roomSettleMs: ROOM_SETTLE_MS, sleep, now: () => performance.now(), id: randomId, ...options };
   }
 
   // ---- lanes (R2, R4, R10) -----------------------------------------------------------------------
@@ -163,7 +183,10 @@ export class SessionClient {
       this.lanes.set(mine.id, mine);
       if (there.open && mine.next < mine.to) this.current.set(mine.group, mine);
     }
-    for (const s of saved.sent) this.sent.set(s.label, { ...s });
+    for (const s of saved.sent) {
+      this.sent.set(s.label, { ...s });
+      this.tries.set(s.label, ROOM_TRIES); // after a reload nothing goes out again but at the person's word
+    }
     this.persist();
     return [...this.sent.values()].filter((s) => !s.consumed);
   }
@@ -255,7 +278,30 @@ export class SessionClient {
       this.current.delete(group);
       posted = await this.send(label, body, group);
     }
+    return this.untilRoom(label, posted);
+  }
+
+  private async untilRoom(label: string, posted: Posted): Promise<Posted> {
+    while (posted.kind === "refused" && posted.error === "quota") {
+      const again = await this.sendWithRoom(label);
+      if (!again) break;
+      posted = again;
+    }
     return posted;
+  }
+
+  /** The request the session had no room for, again under its number once what was read is released;
+   * null when that was tried often enough. It then stays unread: `retry` sends it under the same number,
+   * so that it can never count twice, and `consumed` gives it up. */
+  private async sendWithRoom(label: string, signal?: AbortSignal): Promise<Posted | null> {
+    const sent = this.sent.get(label);
+    const n = this.tries.get(label) ?? 0;
+    if (!sent || n >= ROOM_TRIES) return null;
+    this.tries.set(label, n + 1);
+    await this.release().catch(() => {});
+    await this.o.sleep(this.o.roomMs * 2 ** n, signal);
+    this.sentAgain.set(label, this.o.now());
+    return this.submit(sent);
   }
 
   private async send(label: string, body: Body, group: Group): Promise<Posted> {
@@ -268,10 +314,11 @@ export class SessionClient {
     return this.submit(sent);
   }
 
+  /** A refusal for room leaves the request unread, so that its number is kept for another sending. */
   private async submit(sent: Sent): Promise<Posted> {
     const { body, generation } = sent;
     const value = { ...body, key: sent.label, lane: sent.lane, seq: sent.seq, generation };
-    let a: Answer<{ error?: string }>;
+    let a: Answer<{ error?: string; max_bytes?: unknown; max_body_bytes?: unknown }>;
     try {
       if (body.op === "respond") {
         const { prompt, op: _op, ...rest } = value as typeof value & { prompt: string };
@@ -284,8 +331,10 @@ export class SessionClient {
     }
     if (a.status === 202 || a.status === 200) return { kind: "sent" };
     if (a.status >= 500) return { kind: "unconfirmed" };
-    this.consumed(sent.label);
-    return { kind: "refused", status: a.status, error: errorOf(a) };
+    const error = errorOf(a);
+    if (error !== "quota") this.consumed(sent.label);
+    const max = numberOf(a.body.max_bytes) ?? numberOf(a.body.max_body_bytes);
+    return { kind: "refused", status: a.status, error, ...(max === undefined ? {} : { max }) };
   }
 
   /** The same request again under its own number and generation, at the person's word: if it was
@@ -293,7 +342,9 @@ export class SessionClient {
   async retry(label: string): Promise<Posted> {
     const sent = this.sent.get(label);
     if (!sent) return { kind: "refused", status: 409, error: "released" };
-    const posted = await this.submit(sent);
+    this.tries.delete(label);
+    this.sentAgain.set(label, this.o.now());
+    const posted = await this.untilRoom(label, await this.submit(sent));
     // refused after a restore: what became of the first sending is not known, so it stays unread
     if (posted.kind === "refused" && posted.error === "generation_changed") sent.consumed = false;
     return posted;
@@ -322,8 +373,20 @@ export class SessionClient {
       }
       if (s) {
         onStatus?.(s);
-        if (s.status === "done" && s.result !== undefined) return { kind: "done", result: s.result, ...(s.conversation ? { conversation: s.conversation } : {}) };
+        if (s.status === "done" && s.result !== undefined) return { kind: "done", result: s.result, ...(s.own ? { own: true } : {}), ...(s.conversation ? { conversation: s.conversation } : {}) };
         if (s.observation) return { kind: "observed", observation: s.observation };
+        if (s.status === "refused") {
+          if (s.restored) return { kind: "unknown" }; // what a later sending did may have been rolled back
+          if (this.o.now() - (this.sentAgain.get(label) ?? -Infinity) < this.o.roomSettleMs) {
+            await this.o.sleep(this.o.pollMs, signal);
+            continue;
+          }
+          const again = await this.sendWithRoom(label, signal);
+          if (!again) return NO_ROOM;
+          if (again.kind === "refused" && again.error === "generation_changed") return { kind: "unknown" };
+          if (again.kind === "refused" && again.error !== "quota") return again;
+          continue;
+        }
         if (s.status === "retired") return { kind: "unknown" };
         if (s.status === "unknown") {
           if (s.restored) return { kind: "unknown" };
@@ -336,13 +399,23 @@ export class SessionClient {
     }
   }
 
-  /** Posts and waits for the answer. */
-  async request(body: Body, signal?: AbortSignal, label: string = this.o.id()): Promise<Posted | Settled> {
-    const posted = await this.post(label, body);
-    if (posted.kind === "refused") return posted;
-    const settled = await this.settled(label, signal);
-    this.consumed(label);
-    return settled;
+  /** Posts and waits for the answer. A read whose answer had no room (`quota`, the session's own
+   * answer) is asked again as a new request once what was read is released. */
+  async request(body: Body, signal?: AbortSignal): Promise<Posted | Settled> {
+    for (let n = 0; ; n++) {
+      const label = this.o.id();
+      const posted = await this.post(label, body);
+      if (posted.kind === "refused") {
+        this.consumed(label);
+        return posted;
+      }
+      const settled = await this.settled(label, signal);
+      this.consumed(label);
+      if (!(settled.kind === "done" && settled.own && "refused" in settled.result && settled.result.refused === "quota")) return settled;
+      if (n >= ROOM_TRIES) return NO_ROOM;
+      await this.release().catch(() => {});
+      await this.o.sleep(this.o.roomMs * 2 ** n, signal);
+    }
   }
 
   // ---- release (R4) ----------------------------------------------------------------------------------
@@ -352,6 +425,8 @@ export class SessionClient {
     const sent = this.sent.get(label);
     if (!sent) return;
     sent.consumed = true;
+    this.tries.delete(label);
+    this.sentAgain.delete(label);
     this.persist();
     this.releaseTimer ??= setTimeout(() => {
       this.releaseTimer = undefined;

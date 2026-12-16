@@ -2,7 +2,7 @@
 import { create } from "zustand";
 import type { HostConfig, LocalStatus, Me, Outcome, Prompt, SessionInfo, TranscriptEvent } from "../api/types";
 import type { Reach } from "../api/http";
-import { NOTHING, type Live } from "../lib/stream-text";
+import type { Live } from "../lib/stream-text";
 
 export type SendState =
   | "sending"
@@ -22,6 +22,8 @@ export interface Send {
   text: string;
   state: SendState;
   error?: string;
+  /** Refused for want of room: sent again under its own number, so it can never count twice. */
+  noRoom?: boolean;
   result?: Outcome;
   /** The transcript's event of this message, once archived. */
   seq?: number;
@@ -92,8 +94,7 @@ export interface State {
   conversations: Record<string, Conversation>;
   prompts: SessionPrompt[];
   actions: Record<string, PromptAction>;
-  /** Open questions whose conversation was looked for and not found. */
-  homeless: string[];
+  /** What is being written, by the conversation's key. */
   live: Record<string, Live>;
   /** This user's control lane is held by another device or tab. */
   control: { session: string; lane: string } | null;
@@ -118,7 +119,6 @@ export const initial: State = {
   conversations: {},
   prompts: [],
   actions: {},
-  homeless: [],
   live: {},
   control: null,
   lanesFull: null,

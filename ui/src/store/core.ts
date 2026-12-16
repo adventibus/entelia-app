@@ -7,15 +7,14 @@ import { ControlElsewhere, randomId, Refused, SessionClient, sleep, type Body, t
 import { claimSlot, forgetSlots, leaveSlots } from "../api/slots";
 import { follow } from "../api/stream";
 import type { Me, Outcome, Prompt, SessionInfo, LocalStatus, LaneView } from "../api/types";
-import { conversationOf } from "../lib/asking";
-import { received, writing } from "../lib/live";
 import { draft } from "../lib/drafts";
 import { limiter } from "../lib/limit";
-import { NOTHING } from "../lib/stream-text";
+import { asText, fromBase64, PART } from "../lib/files";
+import { received } from "../lib/stream-text";
 import { chain, isTranscriptFile, link, tips, title, type Link } from "../lib/transcript";
 import { errorOf, type LocalSettings } from "../settings/local";
-import { byNewest, initial, open, unanswered, useApp, working, type Conversation, type Send, type State } from "./state";
-import { message, outcomeError, refusal } from "./words";
+import { initial, open, unanswered, useApp, working, type Conversation, type Send, type State } from "./state";
+import { message, outcomeError, refusal, unkept } from "./words";
 
 const set = useApp.setState;
 const get = useApp.getState;
@@ -57,8 +56,6 @@ export class Core {
   private readonly pollers = new Set<string>();
   private readonly listedDirs = new Map<string, string[]>();
   private readonly titling = new Set<string>();
-  /** Questions whose conversation was looked for. */
-  private readonly sought = new Set<string>();
   private readonly files = limiter(6);
   private readonly large = limiter(1);
   private generation: number | null = null;
@@ -143,7 +140,7 @@ export class Core {
     this.stopped = new AbortController();
     for (const c of this.clients.values()) void c.then((x) => x.dispose()).catch(() => {});
     for (const m of [this.clients, this.watched, this.links, this.refreshing, this.listedDirs]) m.clear();
-    for (const s of [this.again, this.pollers, this.titling, this.sought]) s.clear();
+    for (const s of [this.again, this.pollers, this.titling]) s.clear();
     this.generation = null;
     this.making = this.listing = this.wanted = null;
   }
@@ -373,7 +370,7 @@ export class Core {
     this.watched.set(session, stop);
     const signal = AbortSignal.any([stop.signal, this.stopped.signal]);
     void follow(this.http!, session, (events) => {
-      set((s) => ({ live: { ...s.live, [session]: received(s, session, events) } }));
+      set((s) => ({ live: received(s.live, session, events) }));
       // an inference ended: its calls, or the answer, are being archived
       if (events.some((e) => "end" in e || "gap" in e)) this.refreshWorking(session);
     }, signal).catch(() => {});
@@ -391,7 +388,8 @@ export class Core {
           const mine = a.body.prompts.map((p) => ({ ...p, session }));
           const before = get().prompts.filter((p) => p.session === session);
           if (JSON.stringify(before) !== JSON.stringify(mine)) set((s) => ({ prompts: [...s.prompts.filter((p) => p.session !== session), ...mine] }));
-          void this.locate(session).catch(() => {});
+          const known = new Set(before.map((p) => p.prompt));
+          for (const p of mine) if (p.status === "pending" && p.conversation !== null && !known.has(p.prompt)) this.asked(session, p.conversation);
         }
       } catch (e) {
         if (signal.aborted) throw e;
@@ -403,28 +401,18 @@ export class Core {
     }
   }
 
-  /** Finds the conversation each open question comes from: the ones at work are read again, then the
-   * newest of the others. Each question is looked for once. */
-  private async locate(session: string): Promise<void> {
-    const lost = () => get().prompts.filter((p) => p.session === session && p.status === "pending" && !conversationOf(get(), p));
-    const fresh = lost().filter((p) => !this.sought.has(p.prompt));
-    if (!fresh.length || !get().listed) return;
-    for (const p of fresh) this.sought.add(p.prompt);
-    const here = Object.values(get().conversations).filter((c) => c.session === session && c.id && !c.closed);
-    const known = here.filter((c) => c.load === "yes" && (working(c) || c.sends.length > 0));
-    await Promise.all(known.map((c) => this.refresh(c.key)));
-    for (const c of here.filter((x) => x.load === "no").sort(byNewest).slice(0, 12)) {
-      if (!lost().some((p) => fresh.some((f) => f.prompt === p.prompt))) break;
-      await this.refresh(c.key);
-      this.poll(c.key);
-    }
-    // the call it is about is archived a moment after the question is asked
-    for (let i = 0; i < 4 && lost().length; i++) {
-      await sleep(700, this.stopped.signal);
-      await Promise.all(Object.values(get().conversations).filter((c) => c.session === session && c.load === "yes" && working(c)).map((c) => this.refresh(c.key)));
-    }
-    const left = new Set(lost().map((p) => p.prompt));
-    set((s) => ({ homeless: [...new Set([...s.homeless, ...fresh.map((p) => p.prompt).filter((p) => left.has(p))])] }));
+  /** A question came from this conversation: it is listed, and what it has done until now is read. */
+  private asked(session: string, id: string): void {
+    this.ensure(session, id);
+    const key = `${session}/${id}`;
+    void (async () => {
+      await this.refresh(key);
+      this.poll(key);
+      if (get().conversations[key]?.events.length) return;
+      await sleep(2_000, this.stopped.signal); // its message may be archived a moment after it asks
+      await this.refresh(key);
+      this.poll(key);
+    })().catch(() => {});
   }
 
   private async signedInAgain(signal: AbortSignal): Promise<void> {
@@ -517,21 +505,23 @@ export class Core {
   // ---- files (user-api.md "Files") ---------------------------------------------------------------------
 
   /** One file request in the current session; its answer's `ok`. Reading again is harmless, so a read
-   * that was not carried out is asked once more; a write or delete never is. */
+   * that was not carried out is asked once more; a write or delete never is. `bytes`: what its content
+   * takes as it is sent. */
   async file<T = Record<string, unknown>>(action: string, path: string, fields: Record<string, unknown> = {}, bytes = 0): Promise<T> {
     if (bytes < LARGE) return this.files(() => this.askFile<T>(action, path, fields));
-    // A session holds every request and answer until it is released, and cannot go on once they pass
-    // what one of its commits may hold (seen with two of 760 KiB): large ones go one at a time, each
-    // released before the next.
-    return this.large(async () => {
-      const settle = async () => (await this.client(await this.currentSession())).released("files");
-      await settle();
-      try {
-        return await this.askFile<T>(action, path, fields);
-      } finally {
-        await settle().catch(() => {});
-      }
-    });
+    return this.large(() => this.alone(() => this.askFile<T>(action, path, fields)));
+  }
+
+  /** A session holds every request and answer until it is released, and has room for about two large
+   * ones: they go one at a time, each released before the next. */
+  private async alone<T>(f: () => Promise<T>): Promise<T> {
+    const settle = async () => (await this.client(await this.currentSession())).released("files");
+    await settle();
+    try {
+      return await f();
+    } finally {
+      await settle().catch(() => {});
+    }
   }
 
   private async askFile<T>(action: string, path: string, fields: Record<string, unknown>): Promise<T> {
@@ -547,17 +537,79 @@ export class Core {
       }
       if (out.kind === "done") {
         if ("ok" in out.result) return (out.result.ok ?? {}) as T;
-        throw new FileError(outcomeError(out.result), "uncertain" in out.result, "refused" in out.result ? String(out.result.refused) : "");
-      }
-      if (out.kind === "refused" && out.error === "quota" && attempt < 3) {
-        await (await this.client(session)).release();
-        await sleep(1_000 * (attempt + 1), this.stopped.signal);
-        continue;
+        const unsure = "uncertain" in out.result || (unkept(out.result, out.own) && !READS.has(action));
+        throw new FileError(outcomeError(out.result, out.own), unsure, "refused" in out.result ? String(out.result.refused) : "");
       }
       if (out.kind === "refused" && out.error === "ended") set((s) => ({ session: s.session === session ? null : s.session }));
-      if (READS.has(action) && attempt < 2) continue;
-      if (out.kind === "refused") throw new FileError(refusal(out.error), false, out.error);
+      const lasting = out.kind === "refused" && ["quota", "too_large"].includes(out.error);
+      if (READS.has(action) && attempt < 2 && !lasting) continue;
+      if (out.kind === "refused") throw new FileError(refusal(out.error, out.max), false, out.error);
       throw out.kind === "missing" ? new FileError("The request was not taken. Try again.") : new FileError("It may or may not have happened: the connection or the system was interrupted. Look before doing it again.", true);
+    }
+  }
+
+  /** The whole file, in parts of their own requests if it is large. Bytes, so that no character is cut at
+   * a part's edge. The API gives a file no version: that the parts are of one file is seen by reading
+   * them twice, and a file that changed meanwhile is read anew, then given up. */
+  async readWhole(path: string, size: number, onProgress: (done: number, of: number) => void = () => {}, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+    let part = PART;
+    const read = async (offset: number, length: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; size: number; next: number }> => {
+      signal?.throwIfAborted();
+      const r = await this.file<{ data: string; size: number; next: number }>("read", path, { encoding: "base64", offset, length }, Math.min(length, Math.max(size, 1)) * 1.4);
+      const bytes = fromBase64(r.data);
+      if (r.next !== offset + bytes.length || (bytes.length === 0 && r.next < r.size)) throw new FileError("The file could not be read: its parts do not fit together.");
+      return { bytes, size: r.size, next: r.next };
+    };
+    attempts: for (let attempt = 0; attempt < 3; attempt++) {
+      const parts: Uint8Array<ArrayBuffer>[] = [];
+      let at = 0;
+      let whole: number | null = null;
+      try {
+        do {
+          const r = await read(at, part);
+          if (whole !== null && r.size !== whole) continue attempts;
+          whole = r.size;
+          parts.push(r.bytes);
+          at = r.next;
+          onProgress(parts.length === 1 && at >= whole ? whole : at / 2, whole);
+        } while (at < whole);
+        if (parts.length > 1) {
+          let from = 0;
+          for (const p of parts) {
+            const r = await read(from, p.length);
+            if (r.size !== whole || !equal(r.bytes, p)) continue attempts;
+            from += p.length;
+            onProgress((whole + from) / 2, whole);
+          }
+        }
+      } catch (e) {
+        // a deployment may take less in one answer, and says how much
+        const most = e instanceof FileError ? /^too_large: .* at most (\d+) in one read/.exec(e.code) : null;
+        if (!most || Number(most[1]) < 1 || Number(most[1]) >= part) throw e;
+        part = Number(most[1]);
+        continue;
+      }
+      const out = new Uint8Array(at);
+      let to = 0;
+      for (const p of parts) {
+        out.set(p, to);
+        to += p.length;
+      }
+      return out;
+    }
+    throw new FileError("The file is being changed while it is read. Try again when it is finished.");
+  }
+
+  /** A text file, whole. */
+  async readText(path: string): Promise<string> {
+    try {
+      return (await this.file<{ text: string }>("read", path)).text;
+    } catch (e) {
+      const size = e instanceof FileError ? /^too_large: (\d+) bytes/.exec(e.code) : null;
+      if (!size) throw e;
+      const text = asText(await this.readWhole(path, Number(size[1])));
+      if (text === null) throw new FileError("The file is not text.");
+      return text;
     }
   }
 
@@ -572,10 +624,7 @@ export class Core {
   list(force = false): Promise<void> {
     if (!force && Date.now() - this.lastListed < 10_000) return Promise.resolve();
     this.listing ??= this.readList()
-      .then(() => {
-        set({ listed: true, listError: null });
-        for (const x of get().sessions) if (!x.ended) void this.locate(x.session).catch(() => {});
-      })
+      .then(() => set({ listed: true, listError: null }))
       .catch((e) => {
         if (!isAbort(e) && !(e instanceof SignedOut)) set({ listed: true, listError: message(e) });
       })
@@ -625,7 +674,7 @@ export class Core {
       const dir = this.folder(c);
       const first = (await this.names(dir)).filter(isTranscriptFile).sort()[0];
       if (!first) return this.change(key, () => ({ empty: true }));
-      const l = await link(first, (await this.file<{ text: string }>("read", `${dir}/${first}`)).text);
+      const l = await link(first, await this.readText(`${dir}/${first}`));
       if (l?.event.kind === "user") this.titled(key, l.event.text);
     } catch {
       // without its title it is still listed; asked again when it is next in view
@@ -686,7 +735,7 @@ export class Core {
       const before = new Set(have.keys());
       const read = await Promise.all(
         missing.map(async (n) => {
-          const l = await link(n, (await this.file<{ text: string }>("read", `${dir}/${n}`)).text);
+          const l = await link(n, await this.readText(`${dir}/${n}`));
           done++;
           progress();
           return l;
@@ -744,12 +793,11 @@ export class Core {
     const first = events[0];
     if (first?.kind === "user") this.titled(key, first.text);
     const c = get().conversations[key];
-    if (c && !working(c)) this.forgetStream(c.session);
+    if (c && !working(c)) this.forgetStream(key);
   }
 
-  private forgetStream(session: string): void {
-    const s = get();
-    if (s.live[session] && writing(s, session).length === 0) set({ live: { ...s.live, [session]: NOTHING } });
+  private forgetStream(key: string): void {
+    if (get().live[key]) set((s) => ({ live: Object.fromEntries(Object.entries(s.live).filter(([k]) => k !== key)) }));
   }
 
   private refreshWorking(session: string): void {
@@ -792,10 +840,10 @@ export class Core {
     }
     if (out.kind !== "done") {
       if (out.kind === "refused" && out.error === "ended") set({ session: null });
-      throw new Error(out.kind === "refused" ? refusal(out.error) : "The conversation could not be opened: the connection or the system was interrupted. Your message was not sent.");
+      throw new Error(out.kind === "refused" ? refusal(out.error, out.max) : "The conversation could not be opened: the connection or the system was interrupted. Your message was not sent.");
     }
     const id = out.conversation ?? ("ok" in out.result ? (out.result.ok as { conversation?: string }).conversation : undefined);
-    if (!id) throw new Error(outcomeError(out.result));
+    if (!id) throw new Error(outcomeError(out.result, out.own));
     const key = `${session}/${id}`;
     this.ensure(session, id);
     this.change(key, () => ({ load: "yes" })); // nothing is archived before its first message
@@ -808,7 +856,7 @@ export class Core {
     const c = get().conversations[key];
     if (!c?.id) return;
     const label = randomId();
-    if (writing(get(), c.session).length === 0) set((s) => ({ live: { ...s.live, [c.session]: NOTHING } }));
+    if (!working(c)) this.forgetStream(key);
     this.change(key, (x) => ({ sends: [...x.sends, { label, text, state: "sending" }] }));
     try {
       const client = await this.client(c.session);
@@ -836,7 +884,7 @@ export class Core {
   private async posted(client: SessionClient, key: string, label: string, posted: Posted): Promise<void> {
     if (posted.kind === "refused") {
       if (posted.error === "closed" || posted.error === "ended") void this.readSessions().catch(() => {});
-      return this.sendChange(key, label, { state: "refused", error: refusal(posted.error) });
+      return this.sendChange(key, label, { state: "refused", error: refusal(posted.error, posted.max), noRoom: posted.error === "quota" });
     }
     this.sendChange(key, label, { state: posted.kind === "sent" ? "taken" : "unconfirmed" });
     this.poll(key);
@@ -863,10 +911,10 @@ export class Core {
     }
     if (out.kind === "done") {
       client.consumed(label);
-      if ("refused" in out.result) {
+      if ("refused" in out.result && !unkept(out.result, out.own)) {
         const why = String(out.result.refused);
         if (why === "closed" || why === "unknown_conversation") this.markClosed(key);
-        this.sendChange(key, label, { state: "refused", error: refusal(why), result: out.result });
+        this.sendChange(key, label, { state: "refused", error: refusal(why), noRoom: false, result: out.result });
       } else this.sendChange(key, label, { state: "answered", result: out.result });
       // the answer is archived just after it is given
       for (const wait of [0, 400, 1_000, 2_500]) {
@@ -878,6 +926,7 @@ export class Core {
       return;
     }
     if (out.kind === "observed") return;
+    if (out.kind === "refused") return this.sendChange(key, label, { state: "refused", error: refusal(out.error, out.max), noRoom: out.error === "quota" });
     this.sendChange(key, label, { state: out.kind });
     if (out.kind === "unknown") this.idle(key);
   }
@@ -889,8 +938,8 @@ export class Core {
     const s = c?.sends.find((x) => x.label === label);
     if (!c || !s) return;
     const client = await this.client(c.session);
-    if (s.state === "unconfirmed" || s.state === "missing") {
-      this.sendChange(key, label, { state: "sending" });
+    if (s.state === "unconfirmed" || s.state === "missing" || (s.state === "refused" && s.noRoom)) {
+      this.sendChange(key, label, { state: "sending", error: undefined, noRoom: false });
       const posted = await client.retry(label);
       if (posted.kind === "refused" && posted.error === "generation_changed") return this.sendChange(key, label, { state: "unknown" });
       return this.posted(client, key, label, posted);
@@ -913,7 +962,7 @@ export class Core {
     const client = await this.client(c.session);
     const out = await this.controlled(c.session, again, () => client.request({ ...body, conversation: c.id! }, this.stopped.signal));
     if (out.kind === "done") return out.result;
-    throw new Error(out.kind === "refused" ? refusal(out.error) : "Whether this was done is not known. Look at the conversation before trying again.");
+    throw new Error(out.kind === "refused" ? refusal(out.error, out.max) : "Whether this was done is not known. Look at the conversation before trying again.");
   }
 
   async stopTurn(key: string): Promise<void> {
@@ -987,7 +1036,11 @@ export class Core {
   }
 
   private async followResponse(client: SessionClient, label: string, posted: Posted, act: (a: Partial<State["actions"][string]>) => void): Promise<void> {
-    if (posted.kind === "refused") return act(posted.error === "generation_changed" ? { state: "unknown" } : { state: "refused", error: refusal(posted.error) });
+    const refused = (r: { error: string; max?: number }) => {
+      if (r.error === "quota") client.consumed(label); // an answer is given anew, not repeated
+      act(r.error === "generation_changed" ? { state: "unknown" } : { state: "refused", error: refusal(r.error, r.max) });
+    };
+    if (posted.kind === "refused") return refused(posted);
     act({ state: posted.kind === "sent" ? "taken" : "unconfirmed" });
     try {
       const out = await client.settled(label, this.stopped.signal, (s) => {
@@ -995,17 +1048,21 @@ export class Core {
       });
       if (out.kind === "missing") return act({ state: "unconfirmed" });
       if (out.kind === "unknown") return act({ state: "unknown" });
+      if (out.kind === "refused") return refused(out);
       client.consumed(label);
+      // the question is shown as it was settled at once, not only when the prompts are read again
+      const prompt = this.promptOf(label);
+      const settle = (change: Partial<Prompt>) => set((s) => ({ prompts: s.prompts.map((p) => (p.prompt === prompt && p.status === "pending" ? { ...p, ...change } : p)) }));
       if (out.kind === "observed") {
         // it did not win, and gets no result: the question is shown as it was settled
         const { status, resolution } = out.observation;
-        const prompt = this.promptOf(label);
-        set((s) => ({ prompts: s.prompts.map((p) => (p.prompt === prompt && p.status === "pending" ? { ...p, status: status === "withdrawn" ? status : "resolved", ...resolution } : p)) }));
+        settle({ status: status === "withdrawn" ? status : "resolved", ...resolution });
         return act({ state: status === "withdrawn" ? "withdrawn" : "other" });
       }
       if ("refused" in out.result) return act({ state: "refused", error: refusal(String(out.result.refused)) });
       const r = "ok" in out.result ? (out.result.ok as { answer?: unknown; by?: string }) : {};
-      act({ state: r.by !== undefined && (r.by !== get().me?.principal || r.answer !== get().actions[this.promptOf(label)]?.answer) ? "other" : "done" });
+      if (r.by !== undefined) settle({ status: "resolved", answer: r.answer, by: r.by });
+      act({ state: r.by !== undefined && (r.by !== get().me?.principal || r.answer !== get().actions[prompt]?.answer) ? "other" : "done" });
     } catch (e) {
       if (!isAbort(e)) act({ state: "unknown", error: message(e) });
     }
@@ -1016,6 +1073,7 @@ export class Core {
   }
 }
 
+const equal = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
 const hasUncertain = (out: Outcome | undefined): boolean => Boolean(out && "ok" in out && (out.ok as { uncertain?: unknown[] } | null)?.uncertain?.length);
 

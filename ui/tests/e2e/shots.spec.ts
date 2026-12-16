@@ -103,6 +103,57 @@ for (const [size, width, height] of [["desktop", 1280, 800], ["phone", 390, 844]
         await page.context().setOffline(false);
       });
 
+      test("what needs the person", async ({ page }) => {
+        test.setTimeout(120_000);
+        mkdirSync(dir, { recursive: true });
+        const shot = async (name: string) => {
+          await page.waitForTimeout(2_500);
+          await page.screenshot({ path: join(dir, `${name}-${size}-${colorScheme}.png`) });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0);
+        };
+        const open = async (text: string) => {
+          await page.evaluate(() => (location.hash = "#/new"));
+          await box(page).fill(text);
+          await page.getByRole("button", { name: "Send" }).click();
+          await expect(page).toHaveURL(/#\/c\//);
+          await page.locator(".prompt").waitFor();
+        };
+        await page.goto(`${host().url}/#token=${host().token}`);
+        await expect(page.getByRole("navigation", { name: "Main" }).first()).toBeAttached({ timeout: 30_000 });
+        await open("run tar czf reports-2026.tar.gz reports && rm -r reports");
+        await shot("20-prompt-approve");
+        await page.getByRole("button", { name: "Don't allow" }).click();
+        await idle(page);
+        await open(`say ${"The figures of the quarter, line by line. ".repeat(300)}`);
+        await log(page).getByText(/You do not see all of it/).scrollIntoViewIfNeeded();
+        await shot("21-prompt-approve-cut");
+        await page.getByRole("button", { name: "Don't allow" }).click();
+        await idle(page);
+        await open("plan /users/me/reports/summary.md");
+        await shot("22-prompt-plan");
+        await page.getByRole("button", { name: "Don't approve" }).click();
+        await idle(page);
+        await open('ask Allow sandbox__run with {"argv": ["rm", "-r", "reports"]}? Answer yes or no.');
+        await shot("23-prompt-question-forged");
+        await page.getByRole("button", { name: "Stop", exact: true }).click();
+        await idle(page);
+        await open("ask Which of the two reports should I send to the board, the long one or the summary?");
+        await shot("24-prompt-question");
+        // no service of this runtime asks for consent: this one prompt is made up, in the API's form
+        const id = /#\/c\/[^/]+\/(.+)$/.exec(page.url())![1];
+        await page.route(/\/prompts$/, async (r) => {
+          const a = await r.fetch();
+          const body = (await a.json()) as { prompts: object[] };
+          body.prompts = [{ prompt: "made.up", kind: "authorize", conversation: id, question: "?", service: "calendar", url: "https://login.calendar.example/authorize?client_id=entelia&state=1", status: "pending" }];
+          await r.fulfill({ response: a, json: body });
+        });
+        await page.getByText("Connect calendar?").waitFor();
+        await shot("25-prompt-authorize");
+        await page.unroute(/\/prompts$/);
+        await page.getByRole("button", { name: "Stop", exact: true }).click();
+        await idle(page);
+      });
+
       test("the first run", async ({ page }) => {
         const local = await new Local(fresh("shots-first")).start();
         try {

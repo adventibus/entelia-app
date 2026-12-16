@@ -2,16 +2,15 @@
 // replaces it), the person's messages on their way, and the questions that wait for them.
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ControlElsewhere } from "../api/session-client";
-import type { Outcome, TranscriptEvent, ToolCall } from "../api/types";
+import type { AgentAnswer, Outcome, TranscriptEvent } from "../api/types";
 import { Button } from "../components/Button";
 import { Confirm } from "../components/Confirm";
 import { Markdown } from "../components/Markdown";
 import { Menu } from "../components/Menu";
 import { PopUpButton } from "../components/PopUpButton";
 import { PromptCard } from "../interaction/PromptCard";
-import { askingIt, conversationOf } from "../lib/asking";
-import { liveFor } from "../lib/live";
-import { asks } from "../lib/prompts";
+import { printExact } from "../lib/exact";
+import { callOf } from "../lib/prompts";
 import { formatRoute, go } from "../lib/route";
 import type { Segment } from "../lib/stream-text";
 import { command, endNote } from "../lib/tools";
@@ -20,6 +19,7 @@ import { core } from "../store/core";
 import { open, unanswered, useApp, working, type Conversation, type Send, type State } from "../store/state";
 import { message } from "../store/words";
 import { Composer } from "./Composer";
+import { Cut } from "./Cut";
 import { ToolRow } from "./ToolRow";
 
 const UserText = memo(function UserText({ text }: { text: string }) {
@@ -36,8 +36,26 @@ const Answer = memo(function Answer({ text }: { text: string }) {
   return note ? <p className="note">{note}</p> : text ? <Markdown text={text} /> : <p className="note">The agent ended its turn without an answer.</p>;
 });
 
+/** The answer as the request has it, until the transcript brings the whole one. */
+function Given({ out }: { out: Outcome | undefined }) {
+  if (!out) return null;
+  if (!("ok" in out))
+    return (
+      <p className="note unsure" role="note">
+        The agent answered, but the answer was too large to give back. What it did may have taken effect. Look in this conversation and your files before you ask for it again.
+      </p>
+    );
+  const answer = out.ok as AgentAnswer | null;
+  return (
+    <>
+      <Answer text={String(answer?.text ?? "")} />
+      <Cut of={answer} />
+    </>
+  );
+}
+
 function Uncertain({ out }: { out: Outcome | undefined }) {
-  const list = out && "ok" in out ? ((out.ok as { uncertain?: { tool: string; req: Record<string, unknown> }[] } | null)?.uncertain ?? []) : [];
+  const list = out && "ok" in out ? ((out.ok as AgentAnswer | null)?.uncertain ?? []) : [];
   if (!list.length) return null;
   return (
     <div className="unsure-box" role="note">
@@ -47,7 +65,7 @@ function Uncertain({ out }: { out: Outcome | undefined }) {
       <ul className="selectable">
         {list.map((u, i) => (
           <li key={i} className="mono">
-            {u.tool}: {u.req.argv ? command(u.req.argv) : String(u.req.path ?? u.req.tool ?? JSON.stringify(u.req))}
+            {u.tool}: {u.req.argv ? command(u.req.argv) : String(u.req.path ?? u.req.tool ?? printExact(u.req))}
           </li>
         ))}
       </ul>
@@ -102,7 +120,7 @@ function OnItsWay({ c, s, queued }: { c: Conversation; s: Send; queued: boolean 
           {state}
         </div>
       )}
-      {s.state === "answered" && s.result && "ok" in s.result && <Answer text={String((s.result.ok as { text?: string }).text ?? "")} />}
+      {s.state === "answered" && <Given out={s.result} />}
       {s.state === "answered" && <Uncertain out={s.result} />}
     </div>
   );
@@ -118,9 +136,10 @@ export function turnsOf(events: TranscriptEvent[]): TranscriptEvent[][] {
   return out;
 }
 
-const Turn = memo(function Turn({ id, events, send, waitingFor }: { id: string; events: TranscriptEvent[]; send: Send | undefined; waitingFor: string | null }) {
+const Turn = memo(function Turn({ id, events, send, waitingFor }: { id: string; events: TranscriptEvent[]; send: Send | undefined; waitingFor: string }) {
   const results = new Map(events.flatMap((e) => (e.kind === "result" ? [[e.cid, e.content] as const] : [])));
   const answered = events.some((e) => e.kind === "answer");
+  const waiting = waitingFor.split(" ");
   return (
     <div className="turn">
       {events.map((e) => {
@@ -134,7 +153,7 @@ const Turn = memo(function Turn({ id, events, send, waitingFor }: { id: string; 
                 {e.calls.length > 0 && (
                   <div className="tools">
                     {e.calls.map((c) => (
-                      <ToolRow key={c.id} call={c} content={results.has(c.id) ? results.get(c.id) : answered ? { refused: "stopped" } : undefined} waiting={waitingFor === c.id} />
+                      <ToolRow key={c.id} call={c} content={results.has(c.id) ? results.get(c.id) : answered ? { refused: "stopped" } : undefined} waiting={waiting.includes(c.id)} />
                     ))}
                   </div>
                 )}
@@ -146,7 +165,7 @@ const Turn = memo(function Turn({ id, events, send, waitingFor }: { id: string; 
             return null;
         }
       })}
-      {!answered && send?.state === "answered" && send.result && "ok" in send.result && <Answer text={String((send.result.ok as { text?: string }).text ?? "")} />}
+      {!answered && send?.state === "answered" && <Given out={send.result} />}
       {send && send.state === "unknown" && (
         <div className="sent-state" role="alert">
           <span className="unsure">Unknown: the system was restored after this was sent. What is shown here was done; whether more was is not known. Sending it again may repeat it.</span>{" "}
@@ -166,9 +185,10 @@ const Turn = memo(function Turn({ id, events, send, waitingFor }: { id: string; 
 /** What is being written and not yet in the transcript: in its last turn, or (`next`) in a turn whose
  * message is not archived yet. */
 function unsaved(state: State, c: Conversation): { segments: Segment[]; next: boolean } {
-  const view = liveFor(state, c);
-  if (view.last === null) return { segments: [], next: false };
+  const view = state.live[c.key];
+  if (!view || view.last === null || !working(c)) return { segments: [], next: false };
   const at = c.events.findLastIndex((e) => e.kind === "user");
+  if (at >= 0 && view.last < c.events[at]!.seq) return { segments: [], next: false };
   const next = at < 0 || view.last > c.events[at]!.seq;
   const committed = next ? 0 : c.events.slice(at + 1).filter((e) => e.kind === "assistant").length;
   return { segments: view.turns.get(view.last)!.slice(committed).filter((s) => s.text), next };
@@ -268,15 +288,8 @@ export function ChatPane({ id }: { id: string }) {
   const busy = working(c);
   const canSend = open(state, c);
   const turns = turnsOf(c.events);
-  const pending = state.prompts.filter((p) => p.session === c.session && p.status === "pending");
-  const mine = pending.filter((p) => conversationOf(state, p)?.key === c.key);
-  // not known whose it is: no conversation was found for it, or several ask exactly this
-  const unplaced = pending.filter((p) => {
-    const fit = askingIt(state, p);
-    return busy && (fit.length === 0 ? state.homeless.includes(p.prompt) : fit.length > 1 && fit.some((x) => x.key === c.key));
-  });
-  const asked = mine.length + unplaced.length > 0;
-  const waitingFor = (calls: ToolCall[]) => calls.find((call) => mine.some((p) => asks(call, p)))?.id ?? null;
+  const mine = state.prompts.filter((p) => p.status === "pending" && p.session === c.session && c.id !== null && p.conversation === c.id);
+  const waitingFor = mine.map((p) => callOf(c.events, p)).join(" ");
   const unplacedSends = c.sends.filter((s) => s.seq === undefined);
   const inTurn = unanswered(c);
   const live = unsaved(state, c);
@@ -357,7 +370,7 @@ export function ChatPane({ id }: { id: string }) {
               id={c.key}
               events={t}
               send={c.sends.find((s) => s.seq !== undefined && s.seq === t[0]!.seq)}
-              waitingFor={i === turns.length - 1 ? waitingFor(t.flatMap((e) => (e.kind === "assistant" ? e.calls : []))) : null}
+              waitingFor={i === turns.length - 1 ? waitingFor : ""}
             />
           ))}
           {!live.next && <NotSaved segments={segments} />}
@@ -368,7 +381,7 @@ export function ChatPane({ id }: { id: string }) {
             </Fragment>
           ))}
           {live.next && unplacedSends.length === 0 && <NotSaved segments={segments} />}
-          {busy && !asked && state.modelError && (
+          {busy && mine.length === 0 && state.modelError && (
             <div className="unsure-box" role="alert">
               <p>The model does not answer: {state.modelError}</p>
               <p>
@@ -376,18 +389,10 @@ export function ChatPane({ id }: { id: string }) {
               </p>
             </div>
           )}
-          {busy && !asked && !state.modelError && (c.stopping || segments.length === 0) && <p className="working" role="status">{c.stopping ? "Stopping…" : "Working"}</p>}
+          {busy && mine.length === 0 && !state.modelError && (c.stopping || segments.length === 0) && <p className="working" role="status">{c.stopping ? "Stopping…" : "Working"}</p>}
           {mine.map((p) => (
             <PromptCard key={p.prompt} p={p} />
           ))}
-          {unplaced.length > 0 && (
-            <div className="needs-item">
-              <p className="meta">{unplaced.some((p) => askingIt(state, p).length > 1) ? "Several of your conversations ask this. Each answer goes to one of them." : "One of your conversations in this session asks:"}</p>
-              {unplaced.map((p) => (
-                <PromptCard key={p.prompt} p={p} />
-              ))}
-            </div>
-          )}
         </div>
       </Scroller>
       <div className="dock">

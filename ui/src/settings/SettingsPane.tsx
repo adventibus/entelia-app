@@ -3,6 +3,7 @@ import type { LaneView } from "../api/types";
 import { Button } from "../components/Button";
 import { Confirm } from "../components/Confirm";
 import { FormRow, TextField } from "../components/Field";
+import { printExact } from "../lib/exact";
 import { Page } from "../shell/Page";
 import { core, FileError } from "../store/core";
 import { useApp, working } from "../store/state";
@@ -38,7 +39,7 @@ function AgentLimits() {
     setState(null);
     let d: Doc | null = {};
     try {
-      d = parse((await core.file<{ text: string }>("read", path)).text);
+      d = parse(await core.readText(path));
     } catch (e) {
       if (!(e instanceof FileError && e.code === "not_found")) return setState({ text: message(e), bad: true });
     }
@@ -55,7 +56,7 @@ function AgentLimits() {
   const save = async () => {
     if (!doc || wrong) return;
     const next = withLimits(doc, values);
-    const text = `${JSON.stringify(next, null, 2)}\n`;
+    const text = `${printExact(next, 2)}\n`;
     if (text.length > SETTINGS_MAX) return setState({ text: `The settings file would be longer than the ${SETTINGS_MAX} characters the agent reads.`, bad: true });
     setBusy(true);
     try {

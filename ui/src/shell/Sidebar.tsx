@@ -2,7 +2,6 @@ import { clsx } from "clsx";
 import { useEffect, useRef } from "react";
 import { Button } from "../components/Button";
 import { Icon, type IconName } from "../components/Icon";
-import { askingIt } from "../lib/asking";
 import { formatRoute, go, useRoute, type Route } from "../lib/route";
 import { core } from "../store/core";
 import { byNewest, open, useApp, working, type Conversation } from "../store/state";
@@ -50,7 +49,7 @@ export function Sidebar() {
   const state = useApp();
   const route = useRoute();
   const pending = state.prompts.filter((p) => p.status === "pending");
-  const asking = new Set(pending.flatMap((p) => askingIt(state, p).map((c) => c.key)));
+  const asking = new Set(pending.flatMap((p) => (p.conversation === null ? [] : [`${p.session}/${p.conversation}`])));
   const list = Object.values(state.conversations).sort(byNewest);
   return (
     <div className="side">

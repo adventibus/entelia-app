@@ -29,6 +29,14 @@ test("streams an answer, marked as not saved until it is", async ({ page }) => {
   await expect(log(page).getByText(/^The answer comes word by word/)).toHaveCount(1);
 });
 
+test("brings a very long answer whole", async ({ page }) => {
+  await enter(page);
+  await begin(page, "long");
+  await idle(page);
+  await expect(log(page).getByText("This is its end.")).toBeVisible();
+  await expect(log(page).getByText(/This answer was cut/)).toHaveCount(0);
+});
+
 test("renders Markdown without what it must not do", async ({ page }) => {
   await enter(page);
   await begin(page, "markdown");

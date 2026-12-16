@@ -1,5 +1,6 @@
 // Requests to the own origin, with the person's credential. A network failure is `Unreachable`: for a
 // mutating call its outcome is unknown, and nothing here sends it again.
+import { parseExact } from "../lib/exact";
 import type { Auth } from "./auth";
 
 export class Unreachable extends Error {
@@ -89,7 +90,7 @@ export class Http {
     const response = await this.send(method, path, body, signal);
     let parsed: unknown;
     try {
-      parsed = await response.json();
+      parsed = parseExact(await response.text());
     } catch (e) {
       if (signal?.aborted) throw e;
       // an answer that is not the gateway's (a proxy's error page, a cut connection): as if none came

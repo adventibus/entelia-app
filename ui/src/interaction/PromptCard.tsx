@@ -1,38 +1,69 @@
-// A question of the agent's, and the person's answer to it.
+// What waits for the person, and their answer. Its kind decides how it looks (lib/prompts.ts). What the
+// model wrote (a question, a plan's reasons) is set apart from what the app says.
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Button } from "../components/Button";
 import { TextArea } from "../components/Field";
+import { Icon } from "../components/Icon";
 import { ExternalLink } from "../components/Markdown";
 import { draft } from "../lib/drafts";
-import { readPrompt, shortened, type Ask } from "../lib/prompts";
-import { command, imperative, permission } from "../lib/tools";
-import { callOf } from "../lib/asking";
-import type { ToolCall } from "../api/types";
+import { printExact } from "../lib/exact";
+import { readPrompt, type Ask } from "../lib/prompts";
+import { formatRoute } from "../lib/route";
+import { command, imperative, permission, plain } from "../lib/tools";
 import { core } from "../store/core";
 import { useApp, type PromptAction, type SessionPrompt } from "../store/state";
 
-function ToolInput({ ask, call }: { ask: Extract<Ask, { kind: "approval" }>; call: ToolCall | null }) {
-  const input = ask.input ?? call?.input;
-  if (!input)
-    return (
-      <div className="prompt-input">
-        <pre className="selectable">{ask.raw}</pre>
-        <p className="unsure">This is only the beginning of it. Open its conversation to see all of it before you allow it.</p>
-      </div>
-    );
-  const { argv, path, ...rest } = input as { argv?: unknown; path?: unknown };
-  const main = argv !== undefined ? command(argv) : typeof path === "string" ? path : "";
-  const others = Object.entries(rest);
+const shown = (v: unknown): string => plain(typeof v === "string" ? v : printExact(v, 2));
+
+function ToolInput({ ask, p }: { ask: Extract<Ask, { kind: "approve" }>; p: SessionPrompt }) {
+  const fields = typeof ask.input === "object" && ask.input !== null && !Array.isArray(ask.input) ? { ...(ask.input as Record<string, unknown>) } : null;
+  let main = fields ? "" : shown(ask.input);
+  // the command or the path first; the others by their names
+  if (fields && Array.isArray(fields.argv) && fields.argv.length) {
+    main = plain(command(fields.argv));
+    delete fields.argv;
+  } else if (fields && typeof fields.path === "string") {
+    main = plain(fields.path);
+    delete fields.path;
+  }
   return (
     <div className="prompt-input selectable">
-      {main && <pre>{main}</pre>}
-      {others.map(([k, v]) => (
+      {main && <pre tabIndex={0}>{main}</pre>}
+      {Object.entries(fields ?? {}).map(([k, v]) => (
         <div key={k} className="prompt-field">
-          <span className="meta">{k === "text" ? "Content" : k}</span>
-          <pre>{typeof v === "string" ? v : JSON.stringify(v, null, 2)}</pre>
+          <span className="meta">{k === "text" ? "Content" : plain(k)}</span>
+          <pre tabIndex={0}>{shown(v)}</pre>
         </div>
       ))}
+      {ask.cut && (
+        <div className="unsure-box" role="note">
+          <p>You do not see all of it: a part was too long to show here and was left out.</p>
+          {p.conversation !== null && (
+            <p>
+              The whole of it is in <a href={formatRoute({ pane: "chat", key: `${p.session}/${p.conversation}` })}>its conversation</a>: open the step that waits for you.
+            </p>
+          )}
+        </div>
+      )}
     </div>
+  );
+}
+
+function Plan({ steps }: { steps: { tool: string; reason: string }[] }) {
+  return (
+    <>
+      <ol className="prompt-steps selectable">
+        {steps.map((s, i) => (
+          <li key={i}>
+            {imperative(plain(s.tool))} <code className="meta">{plain(s.tool)}</code>
+            {s.reason && <div className="secondary">{plain(s.reason)}</div>}
+          </li>
+        ))}
+      </ol>
+      <p className="prompt-text">
+        If you approve, the agent may use these tools, with any input and as often as it needs, without asking you again until it has answered your message. The reasons are the agent's own words.
+      </p>
+    </>
   );
 }
 
@@ -41,9 +72,10 @@ const SAID: Record<string, string> = { yes: "Allowed", no: "Not allowed" };
 function Settled({ p, ask, action }: { p: SessionPrompt; ask: Ask; action: PromptAction | undefined }) {
   const me = useApp((s) => s.me?.principal);
   if (p.status === "withdrawn") return <p className="prompt-state">No longer asked: the work it was for has stopped.{action && " Your answer was not used."}</p>;
+  if (p.status === "uncertain") return <p className="prompt-state unsure">No longer asked. How it ended is not known{action ? ", and whether your answer was used" : ""}.</p>;
   // settled, but what was answered and by whom is not for this person to see
   if (p.by === undefined) return <p className="prompt-state">Already answered.{action && action.state !== "done" && " Your answer was not used."}</p>;
-  const answer = typeof p.answer === "string" ? p.answer : JSON.stringify(p.answer);
+  const answer = typeof p.answer === "string" ? p.answer : printExact(p.answer);
   const said = ask.kind === "question" ? `“${answer}”` : ask.kind === "authorize" ? (answer === "done" ? "Authorized" : "Refused") : (SAID[answer] ?? `“${answer}”`);
   return (
     <p className="prompt-state selectable">
@@ -65,9 +97,7 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
     if (p.status !== "pending") draft.set(`prompt/${p.prompt}`, "");
   }, [p.prompt, p.status]);
   const id = useId();
-  // the question has a shortened input; the conversation has all of it
-  const call = useApp((s) => callOf(s, p));
-  const ask = readPrompt(p.question);
+  const ask = readPrompt(p);
   const answer = (a: string) => void core.respond(p.session, p.prompt, a);
   const busy = action !== undefined && ["sending", "taken", "done", "other", "unconfirmed", "unknown", "withdrawn"].includes(action.state);
   const submit = (e: FormEvent) => {
@@ -75,38 +105,24 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
     if (text.trim() && !busy) answer(text.trim());
   };
 
-  // the question may have a step's reason shortened; the call has all of it
-  const why = (asked: string, i: number) => {
-    const said = (call?.input.steps as { why?: unknown }[] | undefined)?.[i]?.why;
-    return typeof said === "string" ? said : shortened(asked) ? "(reason too long to show here; see the conversation)" : asked;
-  };
-
-  const title =
-    ask.kind === "approval" ? permission(ask.tool) : ask.kind === "plan" ? "Approve this plan?" : ask.kind === "authorize" ? `Connect ${ask.service}?` : null;
+  const title = { approve: () => permission((ask as { tool: string }).tool), plan: () => "Approve this plan?", authorize: () => `Connect ${(ask as { service: string }).service}?`, question: () => "The agent asks you" }[ask.kind]();
 
   return (
-    <section className="prompt" aria-labelledby={`${id}-t`}>
-      <div id={`${id}-t`} className={title ? "prompt-title" : "prompt-question selectable"}>
-        {title ?? (ask as { text: string }).text}
+    <section className={ask.kind === "question" ? "prompt" : "prompt prompt-grant"} data-kind={ask.kind} aria-labelledby={`${id}-t`}>
+      <div id={`${id}-t`} className={ask.kind === "question" ? "prompt-asks" : "prompt-title"}>
+        {ask.kind !== "question" && <Icon name={ask.kind === "authorize" ? "external" : "warning"} />}
+        {title}
       </div>
-      {ask.kind === "approval" && <ToolInput ask={ask} call={call} />}
-      {ask.kind === "plan" && (
-        <ol className="prompt-steps selectable">
-          {ask.steps.map((s, i) => (
-            <li key={i}>
-              {imperative(s.tool)}
-              {why(s.why, i) && <span className="secondary">: {why(s.why, i)}</span>}
-            </li>
-          ))}
-        </ol>
-      )}
-      {ask.kind === "authorize" && <p className="prompt-text">It opens {ask.host} in your browser. Give access there, then come back.</p>}
+      {ask.kind === "question" && <blockquote className="prompt-question selectable">{plain(ask.text)}</blockquote>}
+      {ask.kind === "approve" && <ToolInput ask={ask} p={p} />}
+      {ask.kind === "plan" && <Plan steps={ask.steps} />}
+      {ask.kind === "authorize" && <p className="prompt-text">It opens {ask.host} in your browser. Check that this is where you sign in to {ask.service}, give access there, then come back.</p>}
 
       {p.status !== "pending" ? (
         <Settled p={p} ask={ask} action={action} />
       ) : (
         <>
-          {ask.kind === "approval" && (
+          {ask.kind === "approve" && (
             <div className="prompt-actions">
               <Button variant="prominent" disabled={busy} onClick={() => answer("yes")}>
                 Allow once
@@ -135,7 +151,7 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
           )}
           {(ask.kind === "question" || ask.kind === "plan") && (
             <form onSubmit={submit} className="prompt-form">
-              <label className={ask.kind === "plan" ? "meta" : "visually-hidden"} htmlFor={`${id}-a`}>
+              <label className="meta" htmlFor={`${id}-a`}>
                 {ask.kind === "plan" ? "Or say what to change" : "Your answer"}
               </label>
               <TextArea
@@ -144,12 +160,13 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
                 rows={1}
                 value={text}
                 disabled={busy}
-                placeholder={ask.kind === "plan" ? "Change step 2 to…" : "Your answer"}
+                placeholder={ask.kind === "plan" ? "Change step 2 to…" : undefined}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e);
                 }}
               />
+              {ask.kind === "question" && <p className="meta">The agent reads your answer as words. It gives no permission: what needs one is asked separately.</p>}
               <div className="prompt-actions">
                 {ask.kind === "plan" && (
                   <Button variant="prominent" disabled={busy || text.trim() !== ""} onClick={() => answer("yes")}>

@@ -33,7 +33,9 @@ export interface Resolution {
 
 export interface RequestStatus {
   /** `deriving`, `ready` and `reading` are steps between accepted and dispatched. */
-  status: "accepted" | "deriving" | "ready" | "reading" | "dispatched" | "done" | "retired" | "unknown";
+  status: "accepted" | "deriving" | "ready" | "reading" | "dispatched" | "done" | "refused" | "retired" | "unknown";
+  /** Of `refused`: `quota`. The session had no room for it and nothing was done. */
+  reason?: string;
   result?: Outcome;
   /** The answer is the session's own (a refusal), not the service's. */
   own?: boolean;
@@ -46,10 +48,26 @@ export interface RequestStatus {
   journal_length?: number;
 }
 
+/** What is asked. Only the code that asks sets it; the question's words say nothing about it. */
+export type PromptKind = "question" | "approve" | "plan" | "authorize";
+
 export interface Prompt {
   prompt: string;
+  kind: PromptKind;
+  /** The conversation the asker works for; null if it named none. */
+  conversation: string | null;
   question: string;
-  status: "pending" | "resolved" | "withdrawn";
+  /** approve: the call that waits. A text in `input` may be cut, and then `cut` says so. */
+  tool?: string;
+  input?: unknown;
+  cut?: boolean;
+  /** plan: the model's words. */
+  plan?: { tool: string; reason: string }[];
+  /** authorize */
+  service?: string;
+  url?: string;
+  /** `uncertain` is in no contract yet: shown as no longer asked, with its outcome unknown. */
+  status: "pending" | "resolved" | "withdrawn" | "uncertain";
   answer?: unknown;
   by?: string;
 }
@@ -80,6 +98,14 @@ export interface HostConfig {
 export interface LocalStatus {
   state: "starting" | "settings" | "ready" | "error";
   error?: string;
+}
+
+/** An agent's answer as its request has it. One that is too large for that is cut there (the transcript
+ * has all of it): `kept` of its `chars` characters. */
+export interface AgentAnswer {
+  text?: string;
+  truncated?: { chars: number; kept: number };
+  uncertain?: { tool: string; req: Record<string, unknown> }[];
 }
 
 /** Tool calls of an assistant event. */

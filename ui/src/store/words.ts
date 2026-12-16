@@ -1,5 +1,6 @@
 // What went wrong, in words that say what to do about it.
 import type { Outcome } from "../api/types";
+import { size } from "../lib/files";
 
 const REFUSED: Record<string, string> = {
   busy: "The agent has as many messages waiting as it takes. Send this one again when it has answered some.",
@@ -9,7 +10,7 @@ const REFUSED: Record<string, string> = {
   context_full: "The conversation holds all it can. Continue in a new one.",
   unknown_conversation: "The session does not know this conversation any more.",
   unknown_session: "The session is gone.",
-  quota: "The session is full of answers that nobody has read yet. Wait a moment and try again; if it stays, end the session in Settings.",
+  quota: "The session has no room for it now: it holds earlier work until that is finished and read. Nothing was done. Try again in a moment.",
   lanes: "Your session is open in as many tabs and devices as it takes.",
   forbidden: "You are not allowed to do this here.",
   not_authorized: "You are not allowed to do this here.",
@@ -22,18 +23,29 @@ const REFUSED: Record<string, string> = {
   exists: "Something else is already there.",
   unknown_prompt: "This question is not asked any more.",
   not_responder: "This question is for someone else to answer.",
-  too_large: "It is larger than the server takes.",
+  too_large: "It is larger than one request takes. Nothing was done.",
+  result_too_large: "The answer is larger than can be given back.",
+  result_too_deep: "The answer is nested too deep to be given back.",
   bad_request: "The request was not understood.",
 };
 
-export function refusal(code: string): string {
+/** The session's own words that it was done, or may have been, and that its answer is lost. */
+export const UNKEPT = "result_too_large";
+export const unkept = (out: Outcome | undefined, own: boolean | undefined): boolean => Boolean(own && out && "refused" in out && out.refused === UNKEPT);
+
+/** `max`: the bytes one request may have, when the answer says so. */
+export function refusal(code: string, max?: number): string {
   const base = code.split(":", 1)[0]!.trim();
+  if (base === "too_large" && max !== undefined) return `It is larger than one request takes (${size(max)}). Nothing was done.`;
+  if (base === "too_large" && code.endsWith("names in one directory")) return "This folder holds more than can be listed.";
   if (base === "init_failed") return `The agent could not start: ${code.slice(code.indexOf(":") + 1).trim()}`;
   if (base === "out_of_scope") return "This is outside your own folder.";
   return REFUSED[base] ?? `It was refused (${code}).`;
 }
 
-export const outcomeError = (out: Outcome): string =>
-  "refused" in out ? refusal(String(out.refused)) : "uncertain" in out ? "It may or may not have happened." : "The answer was not understood.";
+export const outcomeError = (out: Outcome, own?: boolean): string =>
+  unkept(out, own)
+    ? "It may have been done: its answer was too large to keep. Look before doing it again."
+    : "refused" in out ? refusal(String(out.refused)) : "uncertain" in out ? "It may or may not have happened." : "The answer was not understood.";
 
 export const message = (e: unknown): string => (e instanceof Error ? (/^[a-z_]+$/.test(e.message) ? refusal(e.message) : e.message) : String(e));
