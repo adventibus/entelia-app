@@ -1,14 +1,32 @@
 # User interface (`ui/`)
 
-The one frontend both deployments ship: chat, agents, workspaces, workflows, skills,
-interaction (**Needs You**: prompts waiting for the user), settings, and `api/`, the client of
-the SEL User API.
+The one frontend both deployments ship: conversations with agents, **Needs you** (prompts waiting
+for the person), files, skills and settings. Hosted by Electron on the desktop and by the web part
+on servers, with the same bundle.
 
-```
-ui/src/{chat,agents,workspaces,workflows,skills,interaction,settings,api}/
-ui/package.json
-```
+It speaks the SEL User API (`entelia-sel` `docs/spec/user-api.md`), OIDC, and on a local
+installation `/local/*` ([`docs/plans/mvp.md`](../docs/plans/mvp.md) §2): never the Engine's Admin
+API, never the journal. It sends nothing anywhere but to its own origin and the OIDC issuer.
 
-It speaks only the SEL User API (`entelia-sel` `docs/spec/user-api.md`) and OIDC: never the
-Engine's Admin API, never the journal. User-facing observation follows SEL7.3 and the applicable
-authorization contracts. Hosted by Electron on the desktop and by a web server on servers.
+| `src/` | |
+|---|---|
+| `api/` | HTTP, sign-in (token, OIDC), the session client (lanes, numbers, release), the stream |
+| `store/` | `core.ts` does everything that talks to the system; `state.ts` is what the screens show |
+| `lib/` | transcripts, prompts, whose a question or streamed text is, routes, drafts |
+| `chat/` `interaction/` `workspaces/` `skills/` `settings/` `shell/` | the screens |
+| `components/` `styles/` | controls and tokens |
+
+**Run it.** `npm ci`, `npm run build`, then
+`python -m entelia_runtime local --home DIR --server BIN --definition FILE --ui ui/dist` prints the
+link to open. For work on the UI, `ENTELIA_HOST_URL=http://127.0.0.1:PORT npm run dev` serves the
+sources and passes the API on to that installation; add its `#token=…` to the address.
+
+**Tests.** `npm test` runs the units and the screens against a small gateway in memory
+(`src/test/gateway.ts`). `npm run build && npm run e2e` runs the built bundle in Chrome against the
+real system: Engine, Workers, gateway and web host from `common/runtime`, and for sign-in the server
+deployment's parts with Keycloak in Docker (skipped without its image). Only the model is scripted
+(`tests/e2e/model.ts`). `UI_SHOTS=1` also takes pictures of every screen.
+
+The end-to-end tests find the Engine and the SEL packages beside this repository; these say otherwise:
+`ENTELIA_ROOT`, `ENTELIA_SEL`, `ENTELIA_PYTHON`, `ENTELIA_SERVER_BIN`, `ENTELIA_DEFINITION`, and
+`UI_CACHE` for where they write (`~/.cache/entelia-ui`).

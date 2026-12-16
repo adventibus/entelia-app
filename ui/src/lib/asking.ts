@@ -6,8 +6,13 @@ import { working, type Conversation, type SessionPrompt, type State } from "../s
 import { asks, outstanding } from "./prompts";
 
 export function conversationOf(s: Pick<State, "conversations">, p: SessionPrompt): Conversation | null {
-  const asking = Object.values(s.conversations).filter((c) => c.session === p.session && working(c) && outstanding(c.events).some((call) => asks(call, p)));
-  return asking.length === 1 ? asking[0]! : null;
+  const fit = askingIt(s, p);
+  return fit.length === 1 ? fit[0]! : null;
+}
+
+/** The conversations with an open call that the question fits; several may ask exactly the same. */
+export function askingIt(s: Pick<State, "conversations">, p: SessionPrompt): Conversation[] {
+  return Object.values(s.conversations).filter((c) => c.session === p.session && working(c) && outstanding(c.events).some((call) => asks(call, p)));
 }
 
 /** The call the prompt is about, if it is the only one that fits. */

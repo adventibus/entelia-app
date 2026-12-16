@@ -9,9 +9,9 @@ import { Markdown } from "../components/Markdown";
 import { Menu } from "../components/Menu";
 import { PopUpButton } from "../components/PopUpButton";
 import { PromptCard } from "../interaction/PromptCard";
-import { conversationOf } from "../lib/asking";
+import { askingIt, conversationOf } from "../lib/asking";
 import { liveFor } from "../lib/live";
-import { asks, outstanding } from "../lib/prompts";
+import { asks } from "../lib/prompts";
 import { formatRoute, go } from "../lib/route";
 import type { Segment } from "../lib/stream-text";
 import { command, endNote } from "../lib/tools";
@@ -271,7 +271,11 @@ export function ChatPane({ id }: { id: string }) {
   const pending = state.prompts.filter((p) => p.session === c.session && p.status === "pending");
   const mine = pending.filter((p) => conversationOf(state, p)?.key === c.key);
   // not known whose it is: no conversation was found for it, or several ask exactly this
-  const unplaced = pending.filter((p) => busy && conversationOf(state, p) === null && (state.homeless.includes(p.prompt) || outstanding(c.events).some((call) => asks(call, p))));
+  const unplaced = pending.filter((p) => {
+    const fit = askingIt(state, p);
+    return busy && (fit.length === 0 ? state.homeless.includes(p.prompt) : fit.length > 1 && fit.some((x) => x.key === c.key));
+  });
+  const asked = mine.length + unplaced.length > 0;
   const waitingFor = (calls: ToolCall[]) => calls.find((call) => mine.some((p) => asks(call, p)))?.id ?? null;
   const unplacedSends = c.sends.filter((s) => s.seq === undefined);
   const inTurn = unanswered(c);
@@ -364,7 +368,7 @@ export function ChatPane({ id }: { id: string }) {
             </Fragment>
           ))}
           {live.next && unplacedSends.length === 0 && <NotSaved segments={segments} />}
-          {busy && mine.length === 0 && state.modelError && (
+          {busy && !asked && state.modelError && (
             <div className="unsure-box" role="alert">
               <p>The model does not answer: {state.modelError}</p>
               <p>
@@ -372,13 +376,13 @@ export function ChatPane({ id }: { id: string }) {
               </p>
             </div>
           )}
-          {busy && mine.length === 0 && !state.modelError && (c.stopping || segments.length === 0) && <p className="working" role="status">{c.stopping ? "Stopping…" : "Working"}</p>}
+          {busy && !asked && !state.modelError && (c.stopping || segments.length === 0) && <p className="working" role="status">{c.stopping ? "Stopping…" : "Working"}</p>}
           {mine.map((p) => (
             <PromptCard key={p.prompt} p={p} />
           ))}
           {unplaced.length > 0 && (
             <div className="needs-item">
-              <p className="meta">One of your conversations in this session asks:</p>
+              <p className="meta">{unplaced.some((p) => askingIt(state, p).length > 1) ? "Several of your conversations ask this. Each answer goes to one of them." : "One of your conversations in this session asks:"}</p>
               {unplaced.map((p) => (
                 <PromptCard key={p.prompt} p={p} />
               ))}

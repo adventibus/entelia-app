@@ -31,8 +31,18 @@ export function Composer({ id, placeholder, onSend, onStop, stopping, disabled, 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+    let width = -1;
+    const fit = () => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+    };
+    fit();
+    // also once it is shown (a phone hides this pane behind the list) or the window turns
+    const o = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    o?.observe(el);
+    return () => o?.disconnect();
   }, [text]);
   const change = (t: string) => {
     setText(t);

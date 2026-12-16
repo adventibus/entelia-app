@@ -2,7 +2,7 @@
 // API has no field for it), so text is shown only where it can be of one conversation alone.
 import type { StreamEvent } from "../api/stream";
 import { working, type Conversation, type State } from "../store/state";
-import { conversationOf } from "./asking";
+import { askingIt } from "./asking";
 import { applyEvents, NOTHING, type Live } from "./stream-text";
 
 type Seen = Pick<State, "live" | "conversations" | "prompts">;
@@ -12,7 +12,7 @@ const turnOf = (c: Conversation): number | undefined => c.events.findLast((e) =>
 /** The session's conversations whose agent may be writing: at work, and not waiting for the person (its
  * model is asked again only once the question is answered). */
 export function writing(s: Seen, session: string): Conversation[] {
-  const waits = new Set(s.prompts.filter((p) => p.session === session && p.status === "pending").map((p) => conversationOf(s, p)?.key));
+  const waits = new Set(s.prompts.filter((p) => p.session === session && p.status === "pending").flatMap((p) => askingIt(s, p).map((c) => c.key)));
   return Object.values(s.conversations).filter((c) => c.session === session && working(c) && !waits.has(c.key));
 }
 

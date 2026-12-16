@@ -65,10 +65,10 @@ for (const [size, width, height] of [["desktop", 1280, 800], ["phone", 390, 844]
         await shot("07-follow-up");
         await hold(false);
         await idle(page);
-        await open("ask Which of the two reports should I send to the board, the long one or the summary?");
+        await open(`ask Which of the two reports should I send to the board, the long one or the summary? (${size}, ${colorScheme})`);
         await page.getByRole("button", { name: "Answer" }).waitFor();
         await page.waitForTimeout(2_500);
-        await open("plan /users/me/reports/out.md");
+        await open(`plan /users/me/reports/${size}-${colorScheme}.md`);
         await page.getByText("Approve this plan?").waitFor();
         await page.waitForTimeout(2_500);
         await shot("08-plan");

@@ -1,7 +1,7 @@
 // "Needs you": every question of the person's sessions, the open ones first.
 import { Page } from "../shell/Page";
 import { formatRoute } from "../lib/route";
-import { conversationOf } from "../lib/asking";
+import { askingIt, conversationOf } from "../lib/asking";
 import { useApp } from "../store/state";
 import { PromptCard } from "./PromptCard";
 
@@ -23,7 +23,8 @@ export function NeedsPane() {
                   {c.title ?? "Conversation"}
                 </a>
               )}
-              {!c && state.homeless.includes(p.prompt) && <p className="meta">No conversation at work was found for this question. Its work may have been stopped.</p>}
+              {!c && askingIt(state, p).length > 1 && <p className="meta">Several of your conversations ask this. Each answer goes to one of them.</p>}
+              {askingIt(state, p).length === 0 && state.homeless.includes(p.prompt) && <p className="meta">No conversation at work was found for this question. Its work may have been stopped.</p>}
               <PromptCard p={p} />
             </div>
           );

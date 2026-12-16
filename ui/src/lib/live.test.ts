@@ -19,6 +19,12 @@ describe("whose streamed text it is", () => {
     expect(liveFor({ ...s, live: { s: live } }, asking)).toBe(NOTHING);
   });
 
+  it("is shown although several others wait with the same question", () => {
+    const twin = { ...asking, key: "s/a2", id: "a2" };
+    const s = state([asking, twin, fresh], [question, { ...question, prompt: "p2" }]);
+    expect(liveFor({ ...s, live: { s: received(s, "s", text) } }, fresh).turns.get(0)?.[0]?.text).toBe("Hello");
+  });
+
   it("is not shown for either of two that may be writing the same turn, also after one has ended", () => {
     const other = conv("a", [{ kind: "user", text: "x" }]);
     const s = state([other, fresh]);
