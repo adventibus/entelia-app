@@ -31,7 +31,7 @@ this:
 | `/v1/…` | the gateway's User API, unchanged (`entelia-sel` `docs/spec/user-api.md`) |
 | `GET /v1/me` | `{principal, home}`: who the credential names, and their folder in the Workspace |
 | `GET /v1/sessions` | `{sessions: [{session, ready, ended}]}`: the caller's own |
-| `GET`, `PUT /local/settings` | local only: the model, MCP servers and Sandbox of this installation. A secret is written and never read back: `{"model": {"driver", "model", "endpoint", "has_key"}}`. `PUT` restarts the Workers |
+| `GET`, `PUT /local/settings` | local only: the model, MCP servers and Sandbox of this installation. A secret is written and never read back: `{"model": {"driver", "model", "endpoint", "has_key", "state"}, "mcp_servers": {name: {"command"\|"url", "env", "has_key", "state"}}, "sandbox", "sandboxes": {runtime: available}}`. `state` is what was last found: a model's `{"ok": true}` or `{"error"}`, a server's `{"tools": n, "left_out": […]}` or `{"error"}`, `null` before its first use. `PUT` takes any of `model`, `mcp_servers`, `sandbox`, with `key` to set a secret (`null` removes it; it is also dropped when the address changes), and answers 400 `{"error": "settings", "detail"}` if unusable. It restarts the Workers |
 | `GET /local/status` | local only: `{state: "starting" \| "settings" \| "ready" \| "error", error?}` |
 | any other path | the UI bundle |
 

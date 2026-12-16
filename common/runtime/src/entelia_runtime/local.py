@@ -78,9 +78,12 @@ class Supervisor:
         s, kept = self.settings(), self.d.kept()
         shown = {k: v for k, v in s.items() if k not in ("model", "mcp_servers")}
         hide = lambda v: {**{k: x for k, x in v.items() if k != "secret"}, "has_key": v.get("secret") in kept}  # noqa: E731
-        seen = self.home / "mcp-state.json"  # what the hub last found of each server; none before it looked
-        state = json.loads(seen.read_text()) if seen.exists() else {}
-        return {**shown, "model": hide(s["model"]) if s.get("model") else None,
+
+        def found(name: str) -> Any:  # what a Worker last found of it; nothing before it was used
+            p = self.home / f"{name}-state.json"
+            return json.loads(p.read_text()) if p.exists() else None
+        state = found("mcp") or {}
+        return {**shown, "model": {**hide(s["model"]), "state": found("model")} if s.get("model") else None,
                 "mcp_servers": {n: {**hide(v), "state": state.get(n)} for n, v in (s.get("mcp_servers") or {}).items()},
                 "sandboxes": self.sandboxes()}
 
@@ -135,7 +138,6 @@ class Supervisor:
             self.d.keep(changed)
             write(self.home / "settings.json", json.dumps(s, indent=1), private=True)
             self.d.choices = s
-            (self.home / "mcp-state.json").unlink(missing_ok=True)
             self.d.write_worker()
             # started again with the new choices by the watcher; gone before the answer, so that
             # "ready" is never said of the old ones

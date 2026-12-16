@@ -6,12 +6,14 @@ interpreter (python-build-standalone, through ``uv``)."""
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
 DESKTOP = Path(__file__).resolve().parent.parent
-STAGE, OUT = DESKTOP.parent / "dist" / "stage", DESKTOP / "build" / "runtime"
+STAGE = Path(os.environ.get("ENTELIA_STAGE", DESKTOP.parent / "dist" / "stage")).resolve()
+OUT = DESKTOP / "build" / "runtime"
 UNUSED = ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3")
 
 

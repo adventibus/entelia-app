@@ -133,6 +133,18 @@ def test_a_conversation_uses_files_and_tools_the_person_approves(app, me, model)
     assert (app.home.parent / "calls").read_text().splitlines() == calls == ["say"], "refused, yet called"
 
 
+def test_a_model_that_does_not_answer_is_said_and_the_message_waits_for_a_better_choice(app, me, model):
+    good = {"driver": "openai-compatible", "model": "m1", "endpoint": model.url, "key": "key-of-model"}
+    assert app.set(model={**good, "endpoint": "http://127.0.0.1:9/v1"}).json()["model"]["state"] is None
+    app.ready()
+    c = me.open()
+    status = me.send("message", conversation=c, text="are you there")
+    until(lambda: "refused" in ((app.http.get("/local/settings").json()["model"]["state"] or {}).get("error") or ""), "the reason said")
+    assert app.set(model=good).status_code == 200
+    assert until(lambda: (s := status()).get("status") == "done" and s, "the answer")["result"]["ok"]["text"] == "you said: are you there"
+    assert app.http.get("/local/settings").json()["model"]["state"] == {"ok": True}
+
+
 def test_an_unknown_outcome_is_said_and_not_repeated(app, me):
     before = (app.home.parent / "calls").read_text().count("vanish")
     answer = me.say(me.open(), 'call mcp__echo_vanish {}', answer="yes")["ok"]["text"]

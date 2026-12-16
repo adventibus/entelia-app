@@ -21,9 +21,33 @@
   "build": {
     "appId": "com.adventibus.entelia",
     "productName": "Entelia",
-    "directories": { "output": "dist" },
-    "files": ["src/**/*", "package.json"],
-    "extraResources": [{ "from": "build/runtime", "to": "runtime" }],
-    "linux": { "target": ["AppImage", "deb"], "category": "Office", "artifactName": "entelia-${version}-linux-${arch}.${ext}" }
-  }
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/runtime",
+        "to": "runtime"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "artifactName": "entelia-${version}-linux-${arch}.${ext}",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "recommends": [
+        "bubblewrap"
+      ]
+    }
+  },
+  "desktopName": "entelia-desktop.desktop"
 }

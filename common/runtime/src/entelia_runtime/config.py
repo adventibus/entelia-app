@@ -163,6 +163,8 @@ class Deployment:
 
     def write_worker(self) -> Path:
         c = check(self.choices)
+        for found in ("mcp-state.json", "model-state.json"):  # what was found with the choices before these
+            (self.home / found).unlink(missing_ok=True)
         cfg = {**self.shared(), "exposure_token_file": str(self.keys / "exposure.token"),
                "stream_url": self.gateway, "sandbox_root": str(self.data / "sandboxes"),
                "sandbox_drivers": {"deployment": "entelia_runtime.sandbox:selected"},
@@ -173,6 +175,7 @@ class Deployment:
                                          # MCP clients start a server with a bare environment
                                          "env": {k: os.environ[k] for k in ("PYTHONPATH", "SYSTEMROOT") if k in os.environ}}}}
         if m := c.get("model"):
+            cfg["model_state_file"] = str(self.home / "model-state.json")
             cfg["model_binding"] = {"driver": m["driver"], "model": m["model"]}
             cfg["model_services"] = {"default": {"endpoint": m.get("endpoint"),
                                                  **({"secret": m["secret"]} if m.get("secret") else {})}}
