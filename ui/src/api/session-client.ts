@@ -366,6 +366,19 @@ export class SessionClient {
     }
   }
 
+  /** Releases, and waits until the session has dropped what this client read in `group`'s lanes. */
+  async released(group: Group): Promise<void> {
+    const deadline = this.o.now() + 15_000;
+    while (this.o.now() < deadline) {
+      await this.release();
+      const { lanes } = await this.view();
+      const behind = [...this.lanes.values()].some((l) => l.group === group && (lanes.find((x) => x.lane === l.id)?.low ?? l.low) < l.low);
+      const read = [...this.sent.values()].some((s) => s.consumed && this.lanes.get(s.lane)?.group === group);
+      if (!behind && !read) return;
+      await this.o.sleep(this.o.pollMs);
+    }
+  }
+
   /** After `end`: everything settled in the session is released, other clients' lanes too (the person
    * ended it for all of them), so that the session can go. */
   async releaseAll(): Promise<void> {

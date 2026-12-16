@@ -213,6 +213,13 @@ describe("release", () => {
     expect(last()).toMatchObject({ op: "release", below: 1 });
   });
 
+  it("waits until the session has dropped what was read", async () => {
+    const c = client();
+    await c.request(read());
+    await c.released("files");
+    expect(gw.session().requests).toEqual({});
+  });
+
   it("releases every lane of the session after its end", async () => {
     const other = client();
     await other.request(read());

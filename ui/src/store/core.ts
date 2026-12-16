@@ -40,6 +40,8 @@ const blank = (key: string, session: string, id: string | null): Conversation =>
   key, session, id, title: null, empty: false, closed: false, load: "no", progress: null, error: null, events: [], complete: true, tips: [], head: null, sends: [], stopping: false, idleAt: null,
 });
 
+/** From here a file's content counts as large (bytes, as sent). */
+const LARGE = 64 * 1024;
 const READS = new Set(["read", "list", "stat"]);
 
 export class Core {
@@ -57,6 +59,7 @@ export class Core {
   /** Questions whose conversation was looked for. */
   private readonly sought = new Set<string>();
   private readonly files = limiter(6);
+  private readonly large = limiter(1);
   private generation: number | null = null;
   private making: Promise<string> | null = null;
   private listing: Promise<void> | null = null;
@@ -507,33 +510,47 @@ export class Core {
 
   /** One file request in the current session; its answer's `ok`. Reading again is harmless, so a read
    * that was not carried out is asked once more; a write or delete never is. */
-  async file<T = Record<string, unknown>>(action: string, path: string, fields: Record<string, unknown> = {}): Promise<T> {
-    return this.files(async () => {
-      for (let attempt = 0; ; attempt++) {
-        const session = await this.currentSession();
-        let out: Posted | Settled;
-        try {
-          out = await (await this.client(session)).request({ op: "file", action, path, ...fields }, this.stopped.signal);
-        } catch (e) {
-          this.laneTrouble(session, e);
-          if (attempt === 0 && e instanceof Refused && e.status === 404) continue; // the session went: in a new one
-          throw e;
-        }
-        if (out.kind === "done") {
-          if ("ok" in out.result) return (out.result.ok ?? {}) as T;
-          throw new FileError(outcomeError(out.result), "uncertain" in out.result, "refused" in out.result ? String(out.result.refused) : "");
-        }
-        if (out.kind === "refused" && out.error === "quota" && attempt < 3) {
-          await (await this.client(session)).release();
-          await sleep(1_000 * (attempt + 1), this.stopped.signal);
-          continue;
-        }
-        if (out.kind === "refused" && out.error === "ended") set((s) => ({ session: s.session === session ? null : s.session }));
-        if (READS.has(action) && attempt < 2) continue;
-        if (out.kind === "refused") throw new FileError(refusal(out.error), false, out.error);
-        throw out.kind === "missing" ? new FileError("The request was not taken. Try again.") : new FileError("It may or may not have happened: the connection or the system was interrupted. Look before doing it again.", true);
+  async file<T = Record<string, unknown>>(action: string, path: string, fields: Record<string, unknown> = {}, bytes = 0): Promise<T> {
+    if (bytes < LARGE) return this.files(() => this.askFile<T>(action, path, fields));
+    // A session holds every request and answer until it is released, and cannot go on once they pass
+    // what one of its commits may hold (seen with two of 760 KiB): large ones go one at a time, each
+    // released before the next.
+    return this.large(async () => {
+      const settle = async () => (await this.client(await this.currentSession())).released("files");
+      await settle();
+      try {
+        return await this.askFile<T>(action, path, fields);
+      } finally {
+        await settle().catch(() => {});
       }
     });
+  }
+
+  private async askFile<T>(action: string, path: string, fields: Record<string, unknown>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      const session = await this.currentSession();
+      let out: Posted | Settled;
+      try {
+        out = await (await this.client(session)).request({ op: "file", action, path, ...fields }, this.stopped.signal);
+      } catch (e) {
+        this.laneTrouble(session, e);
+        if (attempt === 0 && e instanceof Refused && e.status === 404) continue; // the session went: in a new one
+        throw e;
+      }
+      if (out.kind === "done") {
+        if ("ok" in out.result) return (out.result.ok ?? {}) as T;
+        throw new FileError(outcomeError(out.result), "uncertain" in out.result, "refused" in out.result ? String(out.result.refused) : "");
+      }
+      if (out.kind === "refused" && out.error === "quota" && attempt < 3) {
+        await (await this.client(session)).release();
+        await sleep(1_000 * (attempt + 1), this.stopped.signal);
+        continue;
+      }
+      if (out.kind === "refused" && out.error === "ended") set((s) => ({ session: s.session === session ? null : s.session }));
+      if (READS.has(action) && attempt < 2) continue;
+      if (out.kind === "refused") throw new FileError(refusal(out.error), false, out.error);
+      throw out.kind === "missing" ? new FileError("The request was not taken. Try again.") : new FileError("It may or may not have happened: the connection or the system was interrupted. Look before doing it again.", true);
+    }
   }
 
   async names(path: string): Promise<string[]> {
