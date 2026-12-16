@@ -309,6 +309,21 @@ describe("Needs you", () => {
     await waitFor(() => expect(Object.values(gw.session().requests).some((r) => r.op === "respond")).toBe(false), slow); // released
   });
 
+  it("shows a plan's whole reasons though the question has them shortened", async () => {
+    const why = "회의록을 정리해서 저장합니다. ".repeat(6).trim();
+    gw.agent = (_t, s, c) => {
+      setTimeout(() => gw.archive(s, c, { kind: "assistant", text: "", calls: [{ id: "p", name: "plan__propose", input: { steps: [{ tool: "workspace__write", why }] } }] }), 5);
+      return null;
+    };
+    await enter();
+    await say("plan it");
+    await waitFor(() => expect(gw.posts("message")).toHaveLength(1), slow);
+    ask("The agent proposes this plan:\n1. workspace__write: {'truncated': '\"\\\\ud68c', 'chars': 700}\nApprove it? Answer yes or no (with what to change).");
+    await screen.findByText("Approve this plan?", {}, slow);
+    await screen.findByText((t) => t.includes(why), {}, slow);
+    expect(screen.queryByText(/truncated/)).toBeNull();
+  });
+
   it("asks before it takes the place of another device", async () => {
     ask("Which one?");
     await enter();

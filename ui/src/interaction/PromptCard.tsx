@@ -4,7 +4,7 @@ import { Button } from "../components/Button";
 import { TextArea } from "../components/Field";
 import { ExternalLink } from "../components/Markdown";
 import { draft } from "../lib/drafts";
-import { readPrompt, type Ask } from "../lib/prompts";
+import { readPrompt, shortened, type Ask } from "../lib/prompts";
 import { command, imperative, permission } from "../lib/tools";
 import { callOf } from "../lib/asking";
 import type { ToolCall } from "../api/types";
@@ -75,6 +75,12 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
     if (text.trim() && !busy) answer(text.trim());
   };
 
+  // the question may have a step's reason shortened; the call has all of it
+  const why = (asked: string, i: number) => {
+    const said = (call?.input.steps as { why?: unknown }[] | undefined)?.[i]?.why;
+    return typeof said === "string" ? said : shortened(asked) ? "(reason too long to show here; see the conversation)" : asked;
+  };
+
   const title =
     ask.kind === "approval" ? permission(ask.tool) : ask.kind === "plan" ? "Approve this plan?" : ask.kind === "authorize" ? `Connect ${ask.service}?` : null;
 
@@ -89,7 +95,7 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
           {ask.steps.map((s, i) => (
             <li key={i}>
               {imperative(s.tool)}
-              {s.why && <span className="secondary">: {s.why}</span>}
+              {why(s.why, i) && <span className="secondary">: {why(s.why, i)}</span>}
             </li>
           ))}
         </ol>

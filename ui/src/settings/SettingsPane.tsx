@@ -47,7 +47,10 @@ function AgentLimits() {
     const limits = (d?.limits ?? {}) as Record<string, unknown>;
     setValues(Object.fromEntries(LIMITS.flatMap((l) => (typeof limits[l.key] === "number" ? [[l.key, String(limits[l.key])]] : []))));
   };
-  useEffect(() => void load(), [path]); // eslint-disable-line
+  const full = useApp((s) => s.lanesFull !== null);
+  useEffect(() => {
+    if (!doc) void load(); // again once there is room to read it
+  }, [path, full]); // eslint-disable-line
   const wrong = LIMITS.some((l) => bad(values[l.key] ?? ""));
   const save = async () => {
     if (!doc || wrong) return;

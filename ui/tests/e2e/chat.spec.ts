@@ -115,7 +115,7 @@ test("works with the keyboard alone", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send" })).not.toBeFocused(); // nothing to send
 });
 
-test("says when a session is open in too many places, and lets the person close some", async ({ page }) => {
+test("a session open in too many places: this tab goes on, a new one says so and lets the person close some", async ({ page, browser }) => {
   await enter(page);
   const id = (await api("GET", "/v1/sessions")).sessions.find((s: { ready: boolean }) => s.ready).session;
   let full = false;
@@ -126,14 +126,17 @@ test("says when a session is open in too many places, and lets the person close 
     await page.waitForTimeout(100); // a reserve is in the record a moment later
   }
   expect(full).toBe(true);
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await say(page, "one more");
-  await expect(page.getByRole("alert").first()).toContainText("as many tabs and devices as it takes");
-  await expect(box(page)).toHaveValue("one more");
-  await page.getByRole("button", { name: "Open Settings" }).click();
-  await page.getByRole("list", { name: "Other devices and tabs" }).getByRole("button", { name: "Close" }).first().click();
-  await expect(page.getByText(/as many tabs and devices/)).toHaveCount(0);
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await box(page).press("Enter");
-  await expect(log(page).getByText(/echo: one more/)).toBeVisible();
+  await begin(page, "still room here"); // in the place this tab has for files
+  await expect(log(page).getByText(/echo: still room here/)).toBeVisible();
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(`${host().url}/#token=${host().token}`);
+  await expect(other.getByRole("alert").first()).toContainText("as many tabs and devices as it takes");
+  await other.getByRole("button", { name: "Open Settings" }).click();
+  await other.getByRole("list", { name: "Other devices and tabs" }).getByRole("button", { name: "Close" }).first().click();
+  await expect(other.getByText(/as many tabs and devices/)).toHaveCount(0, { timeout: 30_000 });
+  await other.getByRole("button", { name: "New", exact: true }).click();
+  await begin(other, "one more");
+  await expect(log(other).getByText(/echo: one more/)).toBeVisible();
+  await other.context().close();
 });
