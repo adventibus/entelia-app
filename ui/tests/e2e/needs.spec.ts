@@ -1,80 +1,105 @@
-import { begin, control, enter, expect, idle, log, test } from "./lib";
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { begin, enter, expect, host, idle, list, log, pane, test } from "./lib";
 
-test("asks before a write, and does as it is told", async ({ page }) => {
+const mine = (name: string) => join(host().home, "workspace/users/me", name);
+
+test("asks before a command, and does as it is told", async ({ page }) => {
   await enter(page);
-  const path = `/users/alice/approved-${Date.now()}.txt`;
-  await begin(page, `write ${path}`);
-  await expect(log(page).getByText("Write this file?")).toBeVisible();
-  await expect(log(page).getByRole("button", { name: /Writing/ })).toContainText("waits for you");
-  expect(await control("reads", { path })).toEqual({ text: null });
+  await begin(page, "run echo made > approved.txt");
+  await expect(log(page).getByText("Run this command?")).toBeVisible();
+  await expect(log(page).locator(".prompt pre")).toHaveText("echo made > approved.txt");
+  await expect(log(page).getByRole("button", { name: /Running/ })).toContainText("waits for you");
+  expect(existsSync(mine("approved.txt"))).toBe(false);
   await page.getByRole("button", { name: "Allow once" }).click();
-  await expect(log(page).getByText("Written.")).toBeVisible();
-  expect(await control("reads", { path })).toEqual({ text: "written by the agent\n" });
+  await expect(log(page).getByText(/^result:/)).toBeVisible();
+  expect(readFileSync(mine("approved.txt"), "utf8")).toBe("made\n");
 
-  const no = `/users/alice/refused-${Date.now()}.txt`;
-  await begin(page, `write ${no}`);
+  await begin(page, "run echo made > refused.txt");
   await page.getByRole("button", { name: "Don't allow" }).click();
-  await expect(log(page).getByRole("button", { name: /Write / })).toContainText("not allowed by you");
-  expect(await control("reads", { path: no })).toEqual({ text: null });
+  await expect(log(page).getByRole("button", { name: /Run echo/ })).toContainText("not allowed by you");
+  expect(existsSync(mine("refused.txt"))).toBe(false);
+});
+
+test("shows all of a long command, though the question has its beginning only", async ({ page }) => {
+  await enter(page);
+  await begin(page, `run echo ${"long ".repeat(200)}; echo the end > end.txt`);
+  await expect(log(page).locator(".prompt pre")).toContainText("the end > end.txt");
+  await page.getByRole("button", { name: "Don't allow" }).click();
+  await idle(page);
 });
 
 test("answers a question from Needs you", async ({ page }) => {
   await enter(page);
   await begin(page, "ask Which colour do you want?");
   await expect(page).toHaveTitle("(1) Entelia");
-  await page.getByRole("link", { name: /Needs you/ }).click();
+  await pane(page, "Needs you");
+  await expect(page.locator(".needs-from")).toHaveText("ask Which colour do you want?");
   await page.getByRole("textbox", { name: "Your answer" }).fill("the green one");
   await page.getByRole("button", { name: "Answer" }).click();
   await expect(page.getByText("You answered: “the green one”")).toBeVisible();
   await expect(page).toHaveTitle("Entelia");
-  await page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /ask Which colour/ }).first().click();
-  await expect(log(page).getByText("You said: the green one")).toBeVisible();
+  await list(page).getByRole("link", { name: /ask Which colour/ }).first().click();
+  await expect(log(page).getByText(/^result:.*the green one/)).toBeVisible();
+});
+
+test("another device finds the question with its conversation", async ({ page, browser }) => {
+  await enter(page);
+  await begin(page, "ask Where does this come from?");
+  await expect(log(page).getByRole("button", { name: "Answer" })).toBeVisible();
+  const other = await (await browser.newContext()).newPage();
+  await enter(other);
+  await pane(other, "Needs you");
+  await expect(other.locator(".needs-from")).toHaveText("ask Where does this come from?");
+  await other.getByRole("textbox", { name: "Your answer" }).fill("from here");
+  await other.getByRole("button", { name: "Answer" }).click();
+  await expect(log(page).getByText(/^result:.*from here/)).toBeVisible();
+  await other.context().close();
 });
 
 test("sends a plan back with what to change", async ({ page }) => {
   await enter(page);
-  await begin(page, "plan /users/alice/p.txt");
+  await begin(page, "plan /users/me/p.txt");
   await expect(log(page).getByText("Approve this plan?")).toBeVisible();
-  await expect(log(page).getByText("save the result in /users/alice/p.txt")).toBeVisible();
+  await expect(log(page).getByText("save the result in /users/me/p.txt")).toBeVisible();
   await page.getByLabel("Or say what to change").fill("another place");
   await page.getByRole("button", { name: "Ask for changes" }).click();
-  await expect(log(page).getByText(/^The plan:.*another place/)).toBeVisible();
+  await expect(log(page).getByText(/^result:.*another place/)).toBeVisible();
 });
 
-test("a question is withdrawn when its work is stopped", async ({ page }) => {
+test("a question goes when its work is stopped", async ({ page }) => {
   await enter(page);
   await begin(page, "ask Is this still needed?");
   await expect(log(page).getByRole("button", { name: "Answer" })).toBeVisible();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(log(page).getByText("Stopped.", { exact: true })).toBeVisible();
   await idle(page);
+  await expect(log(page).getByRole("button", { name: "Answer" })).toHaveCount(0);
 });
 
-test("opens an authorization outside, and the tool works after it", async ({ page, context }) => {
+test("uses a tool server after asking, and says when a call may or may not have happened", async ({ page }) => {
   await enter(page);
-  await begin(page, "mcp over there");
-  const link = log(page).getByRole("link", { name: /^Open / });
-  await expect(link).toBeVisible();
-  const [outside] = await Promise.all([context.waitForEvent("page"), link.click()]);
-  await outside.waitForLoadState();
-  await outside.close();
-  await page.getByRole("button", { name: "I gave access" }).click();
-  await expect(log(page).getByRole("button", { name: /Used/ })).toBeVisible();
-  await idle(page);
-  await expect(log(page).getByText(/over there/).last()).toBeVisible();
+  await begin(page, "say hello tools");
+  await expect(log(page).getByText("Use say (echo)?")).toBeVisible();
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(log(page).getByText(/^result:.*said hello tools/)).toBeVisible();
+  await begin(page, "vanish");
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(log(page).getByRole("button", { name: /Used vanish/ })).toContainText("may or may not have happened", { timeout: 40_000 });
+  await expect(log(page).getByRole("note")).toContainText("It was not repeated");
 });
 
-test("a second tab asks before it takes the place for answers", async ({ page, context }) => {
+test("a second tab asks before it takes the place for answers, then answers", async ({ page, context }) => {
   await enter(page);
   await begin(page, "ask First?");
   await page.getByRole("textbox", { name: "Your answer" }).fill("one");
   await page.getByRole("button", { name: "Answer" }).click();
-  await expect(log(page).getByText("You said: one")).toBeVisible();
+  await expect(log(page).getByText(/^result:.*one/)).toBeVisible();
   const second = await context.newPage();
   await enter(second);
   await begin(second, "ask Second?");
   await second.getByRole("textbox", { name: "Your answer" }).fill("two");
   await second.getByRole("button", { name: "Answer" }).click();
   await second.getByRole("button", { name: "Use it here" }).click();
-  await expect(log(second).getByText("You said: two")).toBeVisible();
+  await expect(log(second).getByText(/^result:.*two/)).toBeVisible();
 });

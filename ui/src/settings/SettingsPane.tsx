@@ -193,10 +193,10 @@ export function Places({ lanes, onClosed }: { lanes: LaneView[]; onClosed: () =>
 }
 
 function Account() {
-  const me = useApp((s) => s.me);
+  const name = useApp((s) => s.name);
   const kind = useApp((s) => s.config?.auth.kind);
   return (
-    <Section title="Account" text={`You are signed in as ${me?.principal}.`}>
+    <Section title="Account" text={name ? `You are signed in as ${name}.` : "You are signed in with the access token of this installation."}>
       <Button onClick={() => core.signOut()}>Sign out</Button>
       {kind === "token" && <p className="section-text">To come back, open the app again from its window or link.</p>}
     </Section>

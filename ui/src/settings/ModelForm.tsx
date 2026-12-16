@@ -4,7 +4,7 @@ import { FormRow, TextField } from "../components/Field";
 import { PopUpButton } from "../components/PopUpButton";
 import { core } from "../store/core";
 import { message } from "../store/words";
-import { modelBody, modelProblem, type LocalSettings, type ModelDraft, type ModelSettings } from "./local";
+import { keyStays, modelBody, modelProblem, type LocalSettings, type ModelDraft, type ModelSettings } from "./local";
 
 const KINDS = [
   { value: "openai-compatible", label: "OpenAI-compatible endpoint" },
@@ -12,12 +12,12 @@ const KINDS = [
 ];
 
 export async function putLocal(change: Record<string, unknown>): Promise<LocalSettings> {
-  const a = await core.http!.call<LocalSettings & { error?: string }>("PUT", "/local/settings", change);
-  if (a.status !== 200 && a.status !== 202) throw new Error(a.body?.error ?? "The settings could not be saved.");
+  const a = await core.http!.call<LocalSettings & { error?: string; detail?: string }>("PUT", "/local/settings", change);
+  if (a.status !== 200 && a.status !== 202) throw new Error(a.body?.detail ?? "The settings could not be saved.");
   return a.body;
 }
 
-export function ModelForm({ current, submit, onSaved, extra }: { current: ModelSettings | undefined; submit: string; onSaved: () => void; extra?: ReactNode }) {
+export function ModelForm({ current, submit, onSaved, extra }: { current: ModelSettings | null | undefined; submit: string; onSaved: () => void; extra?: ReactNode }) {
   const [d, setD] = useState<ModelDraft>({
     driver: KINDS.some((k) => k.value === current?.driver) ? current!.driver : "openai-compatible",
     model: current?.model ?? "",
@@ -28,7 +28,7 @@ export function ModelForm({ current, submit, onSaved, extra }: { current: ModelS
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = useId();
-  const hasKey = Boolean(current?.has_key) && d.driver === current?.driver;
+  const hasKey = keyStays(d, current);
   const bad = tried ? modelProblem(d, hasKey) : {};
   const field = (name: keyof ModelDraft, more: object = {}) => ({
     id: `${id}-${name}`,
@@ -74,7 +74,7 @@ export function ModelForm({ current, submit, onSaved, extra }: { current: ModelS
       <FormRow
         label="Key"
         htmlFor={`${id}-key`}
-        hint={hint("key", hasKey ? "A key is set. Leave this empty to keep it." : d.driver === "anthropic" ? "Kept on this machine only, and never shown again." : "Leave empty if the server needs none. Kept on this machine only, and never shown again.")}
+        hint={hint("key", hasKey ? "A key is set. Leave this empty to keep it." : current?.has_key ? "The key that is set was for another address, and is removed when you save. Enter one for this address if it needs it." : d.driver === "anthropic" ? "Kept on this machine only, and never shown again." : "Leave empty if the server needs none. Kept on this machine only, and never shown again.")}
       >
         <TextField {...field("key", { type: "password", autoComplete: "off", placeholder: hasKey ? "Set" : "" })} />
       </FormRow>

@@ -5,7 +5,7 @@ import { challenge, OidcAuth } from "./oidc";
 
 const ISSUER = "https://id.example/realm";
 const config = { kind: "oidc" as const, issuer: ISSUER, client_id: "app", scope: "openid profile" };
-const meta = { issuer: ISSUER, authorization_endpoint: `${ISSUER}/auth?tenant=1`, token_endpoint: `${ISSUER}/token` };
+const meta = { issuer: ISSUER, authorization_endpoint: `${ISSUER}/auth?tenant=1`, token_endpoint: `${ISSUER}/token`, end_session_endpoint: `${ISSUER}/logout` };
 const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
 const jwt = (c: object) => `${b64({ alg: "RS256" })}.${b64(c)}.sig`;
 
@@ -126,6 +126,16 @@ describe("OpenID Connect", () => {
     p.auth.signOut();
     expect(p.auth.wasActive).toBe(false);
   });
+});
+
+it("ends the sign-in at the issuer too when the person signs out", async () => {
+  const p = await back();
+  await p.auth.complete();
+  p.auth.signOut(true);
+  const u = new URL(p.went[0]!);
+  expect(u.origin + u.pathname).toBe(`${ISSUER}/logout`);
+  expect(u.searchParams.get("post_logout_redirect_uri")).toBe("https://app.example/");
+  expect(await p.auth.bearer()).toBeNull();
 });
 
 describe("the local token", () => {

@@ -4,11 +4,11 @@ import { defineConfig } from "@playwright/test";
 
 const cache = process.env.UI_CACHE ?? join(homedir(), ".cache/entelia-ui");
 
-// One real system for all of it, so one worker: the tests share its Engine and its people.
+// One real system for all of it, so one worker.
 export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.ts",
-  globalSetup: "./host.ts",
+  globalSetup: "./setup.ts",
   outputDir: join(cache, "results"),
   reporter: [["list"]],
   workers: 1,

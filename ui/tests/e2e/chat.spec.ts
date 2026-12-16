@@ -1,8 +1,10 @@
-import { api, begin, box, enter, expect, idle, log, say, test } from "./lib";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { api, begin, box, enter, expect, host, idle, log, say, test } from "./lib";
 
 test("signs in from the link, talks, and finds the conversation again after a reload", async ({ page }) => {
   await enter(page);
-  expect(page.url()).not.toContain("tok-");
+  expect(page.url()).not.toContain("token");
   await begin(page, "hello there");
   await expect(log(page).getByText("echo: hello there (turn 1)")).toBeVisible();
   await say(page, "and again");
@@ -38,7 +40,8 @@ test("renders Markdown without what it must not do", async ({ page }) => {
 
 test("shows what tools did, compactly, and more when asked", async ({ page }) => {
   await enter(page);
-  await begin(page, "sh echo out; echo err >&2; exit 3");
+  await begin(page, "run echo out; echo err >&2; exit 3");
+  await page.getByRole("button", { name: "Allow once" }).click();
   const row = log(page).getByRole("button", { name: /Ran echo out/ });
   await expect(row).toContainText("exit 3");
   await expect(row).toHaveAttribute("aria-expanded", "false");
@@ -48,11 +51,13 @@ test("shows what tools did, compactly, and more when asked", async ({ page }) =>
 });
 
 test("shows a subagent's task and answer", async ({ page }) => {
+  mkdirSync(join(host().home, "workspace/users/me/.entelia"), { recursive: true });
+  writeFileSync(join(host().home, "workspace/users/me/.entelia/for-the-subagent.txt"), "only the subagent read this");
   await enter(page);
-  await begin(page, "delegate /users/alice/.entelia/skills/minutes/SKILL.md");
+  await begin(page, "delegate /users/me/.entelia/for-the-subagent.txt");
   const row = log(page).getByRole("button", { name: /Subagent/ });
   await expect(row).toBeVisible();
-  await expect(log(page).getByText(/^The subagent says/)).toBeVisible();
+  await expect(log(page).getByText(/^result:.*only the subagent read this/)).toBeVisible();
   await row.click();
   await expect(log(page).getByText(/read only/)).toBeVisible();
 });
@@ -107,20 +112,6 @@ test("works with the keyboard alone", async ({ page }) => {
   await expect(log(page).getByText(/echo: line one\s+line two/)).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Send" })).not.toBeFocused(); // nothing to send
-});
-
-test("keeps two people apart", async ({ page, browser }) => {
-  await enter(page);
-  await begin(page, "alice's secret plan");
-  await idle(page);
-  const other = await browser.newContext();
-  const bob = await other.newPage();
-  await enter(bob, "bob");
-  await expect(bob.getByText("bob", { exact: true })).toBeVisible();
-  await begin(bob, "bob here");
-  await expect(log(bob).getByText(/echo: bob here/)).toBeVisible();
-  await expect(bob.getByText("alice's secret plan")).toHaveCount(0);
-  await other.close();
 });
 
 test("says when a session is open in too many places, and lets the person close some", async ({ page }) => {

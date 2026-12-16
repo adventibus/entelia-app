@@ -73,11 +73,15 @@ export interface State {
   phase: Phase;
   config: HostConfig | null;
   me: Me | null;
+  /** The person's name as the sign-in gives it; null for the one person of a local installation. */
+  name: string | null;
   reach: Reach;
   /** The sign-in ended while the person was working: what is typed stays. */
   signedOut: boolean;
   /** Local: the Workers restart after a change of the settings. */
   local: LocalStatus | null;
+  /** Local: why the model did not answer the last time, while something waits for it. */
+  modelError: string | null;
   restored: boolean;
   sessions: SessionInfo[];
   session: string | null;
@@ -98,9 +102,11 @@ export const initial: State = {
   phase: { at: "loading" },
   config: null,
   me: null,
+  name: null,
   reach: "ok",
   signedOut: false,
   local: null,
+  modelError: null,
   restored: false,
   sessions: [],
   session: null,

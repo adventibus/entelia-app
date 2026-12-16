@@ -319,6 +319,12 @@
   background: var(--waiting-soft);
   font: var(--text-body);
 }
+.unsure-box p + p {
+  margin-top: var(--space-2);
+}
+.unsure-box a {
+  text-decoration: underline;
+}
 .unsure-box ul {
   margin: var(--space-2) 0 0;
   padding-left: var(--space-5);
@@ -690,6 +696,22 @@ a.btn:hover {
 }
 .row-main .row-name {
   font: var(--text-body-strong);
+}
+.row-server {
+  padding: var(--space-2) 0;
+}
+.row-server .row-main {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.found {
+  max-width: 66ch;
+  margin-bottom: var(--space-3);
+  color: var(--ink-subtle);
+  overflow-wrap: anywhere;
+}
+.found.bad {
+  color: var(--danger);
 }
 .row-text {
   flex: 1;

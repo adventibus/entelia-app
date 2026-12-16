@@ -6,7 +6,7 @@ import { FormRow, TextArea, TextField } from "../components/Field";
 import { PopUpButton } from "../components/PopUpButton";
 import { core } from "../store/core";
 import { message } from "../store/words";
-import { envOf, line, words, type LocalSettings, type McpServer } from "./local";
+import { envOf, errorOf, line, words, type LocalSettings, type McpServer } from "./local";
 import { ModelForm, putLocal } from "./ModelForm";
 import { Section } from "./Section";
 
@@ -32,10 +32,17 @@ export function LocalSections() {
     <>
       {note && <p className="hint" role="status">{note}</p>}
       <Section title="Model">
-        <ModelForm current={s.model} submit="Save model" onSaved={() => void saved("Model")} />
+        {errorOf(s.model?.state) ? (
+          <p className="found bad selectable" role="alert">
+            The model did not answer the last time: {errorOf(s.model!.state)}
+          </p>
+        ) : (
+          s.model?.state && <p className="found">The model answered the last time it was asked.</p>
+        )}
+        <ModelForm key={s.model?.endpoint} current={s.model} submit="Save model" onSaved={() => void saved("Model")} />
       </Section>
       <Servers servers={s.mcp_servers ?? {}} onSaved={() => void saved("Tool servers")} />
-      <Sandbox driver={s.sandbox?.driver} onSaved={() => void saved("Sandbox")} />
+      <Sandbox driver={s.sandbox} there={s.sandboxes ?? {}} onSaved={() => void saved("Sandbox")} />
     </>
   );
 }
@@ -45,7 +52,7 @@ function Servers({ servers, onSaved }: { servers: Record<string, McpServer>; onS
   const [asking, setAsking] = useState<string | null>(null);
   const names = Object.keys(servers).sort();
   return (
-    <Section title="Tool servers (MCP)" text="Programs on this machine that give the agent more tools. They run with your own rights: add only those you trust.">
+    <Section title="Tool servers (MCP)" text="Programs on this machine that give the agent more tools. They run with your own rights: add only those you trust. The agent asks you before each use.">
       {names.length > 0 && (
         <ul className="rows" aria-label="Tool servers">
           {names.map((n) => (
@@ -62,9 +69,12 @@ function Servers({ servers, onSaved }: { servers: Record<string, McpServer>; onS
                   }}
                 />
               ) : (
-                <div className="row">
-                  <span className="row-name">{n}</span>
-                  <span className="row-text mono ellipsis selectable">{line(servers[n]!.command ?? [])}</span>
+                <div className="row row-server">
+                  <div className="row-main">
+                    <span className="row-name">{n}</span>
+                    <span className="row-text mono selectable">{servers[n]!.url ?? line(servers[n]!.command ?? [])}</span>
+                    <Found server={servers[n]!} />
+                  </div>
                   <Button small onClick={() => setEditing(n)}>
                     Edit
                   </Button>
@@ -97,23 +107,47 @@ function Servers({ servers, onSaved }: { servers: Record<string, McpServer>; onS
   );
 }
 
-function ServerForm({ name: was, server, onSave, onClose }: { name: string; server: McpServer | undefined; onSave: (name: string, s: McpServer) => Promise<void>; onClose: () => void }) {
+function Found({ server: { state } }: { server: McpServer }) {
+  if (!state) return <span className="row-text">Not used yet.</span>;
+  if ("error" in state) return <span className="row-text bad selectable">It did not answer: {state.error}</span>;
+  return (
+    <span className="row-text">
+      {state.tools === 1 ? "1 tool" : `${state.tools} tools`}
+      {state.left_out.length > 0 && `. Left out, because the model cannot call such names: ${state.left_out.join(", ")}`}
+    </span>
+  );
+}
+
+const WAYS = [
+  { value: "command", label: "A program on this machine" },
+  { value: "url", label: "A web address" },
+];
+
+function ServerForm({ name: was, server, onSave, onClose }: { name: string; server: McpServer | undefined; onSave: (name: string, s: McpServer & { key?: string }) => Promise<void>; onClose: () => void }) {
   const [name, setName] = useState(was);
+  const [way, setWay] = useState(server?.url ? "url" : "command");
   const [command, setCommand] = useState(line(server?.command ?? []));
+  const [url, setUrl] = useState(server?.url ?? "");
   const [env, setEnv] = useState(Object.entries(server?.env ?? {}).map(([k, v]) => `${k}=${v}`).join("\n"));
+  const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const id = useId();
+  const argv = words(command);
+  const same = Boolean(server?.has_key) && name === was && (way === "url" ? url.trim() === server!.url : JSON.stringify(argv) === JSON.stringify(server!.command));
   const save = async () => {
-    const argv = words(command);
     const vars = envOf(env);
-    if (!/^[A-Za-z0-9-]{1,32}$/.test(name)) return setError("The name can have letters, digits and - only.");
-    if (!argv.length) return setError("Enter the command that starts the server.");
+    if (!/^[a-z0-9][a-z0-9-]{0,19}$/.test(name)) return setError("The name has 1 to 20 small letters, digits or -.");
+    if (way === "command" && !argv.length) return setError("Enter the command that starts the server.");
+    if (way === "url" && !/^https?:\/\/\S+$/.test(url.trim())) return setError("Enter the address, beginning with http:// or https://.");
     if (!vars) return setError("Write one variable a line, as NAME=value.");
     setBusy(true);
     setError(null);
     try {
-      await onSave(name, { command: argv, ...(Object.keys(vars).length ? { env: vars } : {}) });
+      await onSave(name, {
+        ...(way === "url" ? { url: url.trim() } : { command: argv, ...(Object.keys(vars).length ? { env: vars } : {}) }),
+        ...(key ? { key } : {}),
+      });
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -130,11 +164,29 @@ function ServerForm({ name: was, server, onSave, onClose }: { name: string; serv
       <FormRow label="Name" htmlFor={`${id}-n`}>
         <TextField id={`${id}-n`} value={name} autoFocus onChange={(e) => setName(e.target.value)} />
       </FormRow>
-      <FormRow label="Command" htmlFor={`${id}-c`}>
-        <TextField id={`${id}-c`} className="mono" value={command} placeholder="/usr/bin/my-server --stdio" onChange={(e) => setCommand(e.target.value)} />
+      <FormRow label="Kind">
+        <PopUpButton label="Kind" value={way} options={WAYS} onChange={setWay} />
       </FormRow>
-      <FormRow label="Environment" htmlFor={`${id}-e`} hint="One NAME=value a line. These are shown here and kept as they are: do not put a password in them.">
-        <TextArea id={`${id}-e`} rows={2} value={env} onChange={(e) => setEnv(e.target.value)} />
+      {way === "url" ? (
+        <FormRow label="Server address" htmlFor={`${id}-u`}>
+          <TextField id={`${id}-u`} type="url" value={url} placeholder="https://tools.example.com/mcp" onChange={(e) => setUrl(e.target.value)} />
+        </FormRow>
+      ) : (
+        <>
+          <FormRow label="Command" htmlFor={`${id}-c`}>
+            <TextField id={`${id}-c`} className="mono" value={command} placeholder="/usr/bin/my-server --stdio" onChange={(e) => setCommand(e.target.value)} />
+          </FormRow>
+          <FormRow label="Environment" htmlFor={`${id}-e`} hint="One NAME=value a line. These are shown here: put a secret in Server key instead.">
+            <TextArea id={`${id}-e`} rows={2} value={env} onChange={(e) => setEnv(e.target.value)} />
+          </FormRow>
+        </>
+      )}
+      <FormRow
+        label="Server key"
+        htmlFor={`${id}-k`}
+        hint={same ? "A key is set. Leave this empty to keep it." : `Only if the server needs one. ${way === "url" ? "It is sent as a bearer token." : "The program gets it as MCP_TOKEN."} It is never shown again.`}
+      >
+        <TextField id={`${id}-k`} type="password" value={key} placeholder={same ? "Set" : ""} onChange={(e) => setKey(e.target.value)} />
       </FormRow>
       {error && (
         <p className="bad form-error" role="alert">
@@ -153,36 +205,39 @@ function ServerForm({ name: was, server, onSave, onClose }: { name: string; serv
   );
 }
 
-const SANDBOXES = [
-  { value: "bwrap", label: "Isolated (bubblewrap)", hint: "Commands see only your Entelia files." },
-  { value: "container", label: "Isolated (container)", hint: "Commands run in a container. A container engine must be installed." },
-  { value: "process", label: "Not isolated", hint: "Commands run as you, and can read and change everything you can." },
-];
+const SANDBOXES: Record<string, { label: string; hint: string }> = {
+  bwrap: { label: "Isolated (bubblewrap)", hint: "Commands see your Entelia files and nothing else of yours." },
+  container: { label: "Isolated (container)", hint: "Commands run in a container and see your Entelia files only." },
+  process: { label: "Not isolated", hint: "Nothing holds the agent's commands back: they run as you, and can read, change and delete everything you can. You are still asked before each one." },
+  off: { label: "No commands", hint: "The agent cannot run commands." },
+};
 
-function Sandbox({ driver, onSaved }: { driver: string | undefined; onSaved: () => void }) {
-  const [value, setValue] = useState(driver ?? "");
+function Sandbox({ driver, there, onSaved }: { driver: string | undefined; there: Record<string, boolean>; onSaved: () => void }) {
+  const [value, setValue] = useState(driver ?? "off");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const chosen = SANDBOXES.find((x) => x.value === value);
+  const options = Object.entries(SANDBOXES).filter(([k]) => there[k] || k === driver);
+  const isolated = there.bwrap || there.container;
   return (
-    <Section title="Commands" text="Where the commands that the agent runs are kept.">
-      <FormRow label="Sandbox" hint={<span className={value === "process" ? "unsure" : undefined}>{chosen?.hint ?? "The installation chooses."}</span>}>
-        <PopUpButton label="Sandbox" value={value} options={SANDBOXES} onChange={setValue} />
+    <Section title="Commands" text="Whether the agent may run commands on this machine, and what holds them in. It asks you before each one.">
+      <FormRow label="Sandbox" hint={<span className={value === "process" ? "bad" : undefined}>{SANDBOXES[value]?.hint}</span>}>
+        <PopUpButton label="Sandbox" value={value} options={options.map(([k, v]) => ({ value: k, label: v.label }))} onChange={setValue} />
       </FormRow>
+      {!isolated && <p className="section-text form-error">This machine has no isolation for commands. Install bubblewrap or Docker to have one.</p>}
       {error && <p className="bad form-error" role="alert">{error}</p>}
       <div className="form-actions">
         <Button
-          variant="prominent"
-          disabled={busy || value === (driver ?? "")}
+          variant={value === "process" ? "destructive" : "prominent"}
+          disabled={busy || value === (driver ?? "off")}
           onClick={() => {
             setBusy(true);
             setError(null);
-            putLocal({ sandbox: { driver: value } })
+            putLocal({ sandbox: value })
               .then(onSaved, (e) => setError(message(e)))
               .finally(() => setBusy(false));
           }}
         >
-          Save sandbox
+          {value === "process" ? "Run commands without isolation" : "Save sandbox"}
         </Button>
       </div>
     </Section>
