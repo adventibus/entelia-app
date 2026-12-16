@@ -171,9 +171,9 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 ### G0 Formal
 - [x] F-01 Formal 0.1.2 released (`v0.1.2`).
 - [x] F-03 production contract table, pinned to `v0.1.2`.
-- [ ] F-02 audit that detects missing theorems — needs work in entelia-formal (read-only for me).
+- [x] F-02 audit that detects missing theorems: `audit/` in Formal at `1912d7b`.
 - [ ] F-04 external hypotheses written down (H_NR and the others), tested where possible.
-- [ ] F-05 — needs work in entelia-formal.
+- [x] F-05 generator of execution vectors: `lean/Vectors.lean` in Formal at `1912d7b`. Running them is C-01 and C-02.
 
 ### G1 Engine and store
 - [x] E-01 forget with `expected_generation`.
@@ -263,7 +263,7 @@ SEL-side follow-ups: typed nested state in the Agent; `Server`'s duck typing on 
 ## 5. Decisions waiting for the user
 
 1. Engine beta version and tag (not before the user asks).
-2. F-02 and F-05: open entelia-formal to me, or done elsewhere.
+2. ~~F-02 and F-05~~: done in Formal at `1912d7b`, which is frozen.
 3. The R9 quota values (kept provisionally); the performance bar, RPO and RTO above.
 4. The 72 h run, when G5 is reached.
 5. Approvals of the four proposals: SEL-03 revision 2, SEL-04, package switch with Engine E-10, SDK P0 (its §7 questions).

@@ -123,3 +123,22 @@ by the model's wording. The model is gpt-oss-20b via OpenRouter.
 | E failure injection | Workers, backends and the Engine killed during work | passed | s8 (Agent, Sandbox, Model Workers, the container, MinIO), s11 (the Engine), s13 (the whole deployment) |
 | E performance and operational limits | measured, no pass line before data | measured | s14, 8 concurrent sessions: all complete, p50 15–27 s, max 29–37 s, about 18–22 journal records/s (three runs, two combinations). 16 sessions: p50 36 s, max 45 s, 28 records/s; the busiest process is the Workspace Worker (19 CPU-s in 52 s; S3 through boto3), then the Engine (14 CPU-s). A second Workspace and Agent Worker did not help (p50 60 s): open. Store: about 23 KB per journal record (every step's message and state data, content-addressed), so 9,000 records with 571 executors took 211 MB, and the Engine's resident size reached 500 MB. The journal is never shortened except by restore, so a long-lived deployment's store grows without bound: the open I0′ line. Hazard: an exception from a read Tool's invoke is retried on the same request and blocks that executor for everyone; the contract is documented for package authors, detection is open. Found: models sent relative or empty paths and gave up on a bare out_of_scope; the Workspace now names the scope, like the Sandbox |
 
+## Obligations handed over by Formal 0.1.2
+
+Formal 0.1.2 is complete and frozen at `1912d7b5092e3b8f1e1406d00a2583b0ee87205e` (2026-12-16). What is
+left is implementation work. Citing that commit shows no conformance: every row is **open** until it has
+evidence here. A row is closed by changing the implementation or the checker, not Formal.
+
+| Obligation | Workstream | Status |
+|---|---|---|
+| ≥ 100,000 vectors generated from Formal (`lean/Vectors.lean`) and the Engine compared on them (C-01, C-02). Refusal reasons are the model's failing premises, not Engine error codes; a repeated commit is refused in the model, while the Engine may answer it with the first receipt | Conformance, Engine | open |
+| SEL-03 R3 (requests coalesced per prompt) against I0–I2 and `ResultsGrounded`; found nonconforming in review | SEL | open |
+| Interaction notices: a released entry is not dropped before its notice is written (`Announced`); found nonconforming in review | SEL | open |
+| Interaction against the final SEL10: identity and responder go with the entry; no separate status | SEL, Conformance | open |
+| A question nobody answers: an authorized answer that means withdrawal, or the end of the service and a new one. The second is not claimed for a Tool with external effects | SEL | open |
+| Workspace `Forgets` against the final W0 and T0; the closed-end reclamation (T0″) is not built | SEL, Conformance | open |
+| Session binding and the ownership of delegated ends in the real composition (hypotheses of SEL-18) | SEL | open |
+| Checkers and the contract table against the final contracts; `conformance.md` still describes v0.1.1 | Conformance | open |
+| External effects: recovery, duplicates, unsettled intents (SEL-04); H_NR on the Worker side | SEL, SDK | open |
+| Worker credentials, activation timeouts, process isolation | Engine, SDK | open |
+| Package lifecycle, installation, resource limits | Application, SDK | open |
