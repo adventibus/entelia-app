@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { begin, enter, expect, host, idle, list, log, pane, test } from "./lib";
+import { exactNumbers } from "./system";
 
 const mine = (name: string) => join(host().home, "workspace/users/me", name);
 
@@ -65,6 +66,7 @@ test("two conversations ask at once, and each shows and gets its own", async ({ 
 });
 
 test("shows a number to approve with every digit", async ({ page }) => {
+  test.skip(!exactNumbers, "this SEL has no exact decimals (its branch fix/decimal-values)");
   await enter(page);
   await begin(page, "amount 12345678901234567890.10");
   await expect(log(page).locator(".prompt").getByText("12345678901234567890.10", { exact: true })).toBeVisible();
