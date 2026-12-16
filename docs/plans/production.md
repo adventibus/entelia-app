@@ -489,3 +489,62 @@ errors.
 > published SDK, package contract and documentation. Desktop and server applications must use
 > the same qualified Engine, SDK, SEL packages and User API, differing only in physical
 > deployment and authorized configuration.
+
+### 8.5 Decisions on the four proposals (2026-12-16)
+
+- **SEL-03 revision 2:** approved.
+  - R1–R8, and the direction of the Formal changes in §5. Those changes must preserve legitimate
+    reclamation and the meaning of committed observation, never merely weaken proofs.
+  - `settled_prompts` is configurable, default 64. The limit never removes an unresolved prompt or
+    an unread response.
+  - Added tests:
+    - I-12: a resolution committed but not yet delivered survives the service ending, a Worker
+      failure, a release of the Tool call and the channel's return; it is never shown `withdrawn`;
+    - I-13: the asking Agent stopped or closed withdraws its prompts;
+    - I-14: `MirrorMonotone` and `RemovedStaysRemoved` hold within one history, apart from a
+      restore; a delegate's response records the delegate's identity.
+  - SEL-03 is complete when I-01…I-14 pass.
+- **SEL-04:** the direction of X1–X6 is approved, including: an `uncertain` answer rather than a
+  result reused from an abandoned history; `nonrepeatable` Tool pools on a single host in the
+  first release. **Revision 2 before implementation**, which must have:
+  - a canonical, namespaced call identity;
+  - an atomic durable reservation;
+  - fail-closed on a missing, stale or damaged ledger;
+  - no abandoned effect inferred from a missing record;
+  - resolution by exact call identity, with durable authorization and evidence;
+  - no unsafe retry while an earlier invocation may complete;
+  - effects fenced during restore and reconciliation;
+  - effect-class coverage, ledger retention and DR stated;
+  - tests EF-01…EF-11.
+- **Package switch:** C1, C3 and C6 approved in principle. C2, C4 and C5 to be revised:
+  - a recoverable switch lifecycle;
+  - no uninstall race through a direct or delayed spawn;
+  - no execution under the wrong version during restore reconciliation.
+
+  E-10 is approved for a separate branch, with these conditions:
+  - checked in store transactions;
+  - right provenance kept;
+  - disabling a credential and revoking its rights atomic;
+  - shared by every Engine, and kept across restarts;
+  - never revived by a restore;
+  - every credential operation defined;
+  - SDK, OpenAPI, CLI, Admin and checker updated.
+
+  The package lifecycle gate stays closed until C4 and C5 are revised. No package semantics in
+  the Engine.
+- **SDK P0:**
+  - process-isolated, reusable Worker slots by default in production;
+  - the review's budget table as configurable defaults, with scheduling budgets distinct from
+    external deadlines, and intake, decoding and fragment costs bounded too;
+  - every production program declares a failure contract; refusal transitions stay legal C9
+    transitions, and no `FAILED` state is imposed;
+  - failure counts in memory, with no global retry limit claimed;
+  - no Engine hold;
+  - a zombie-cap exit only for supervised standalone Workers;
+  - a transient failure never becomes a refusal by elapsed time;
+  - `stall_ms`, with `activation_limit_ms` kept as an alias;
+  - the external-effect rules settled (SDK-01);
+  - raw, C9, declarative, thread and process benchmarked: throughput, p50/p95 and RSS, as a gate
+    separate from the Engine floors.
+- **Release:** G1 continues; Engine `develop` stays frozen; SDK P0 and E-10 on their own
+  branches; no Engine or SEL tag before the gates pass.
