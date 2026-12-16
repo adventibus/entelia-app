@@ -1,5 +1,6 @@
 // A confirmation in the page, where the action is (never a browser dialog).
 import { useState } from "react";
+import { ControlElsewhere } from "../api/session-client";
 import { message } from "../store/words";
 import { Button } from "./Button";
 
@@ -13,6 +14,7 @@ export function Confirm({ text, action, onConfirm, onClose }: { text: string; ac
       await onConfirm();
       onClose();
     } catch (e) {
+      if (e instanceof ControlElsewhere) return onClose(); // the banner asks about that one
       setError(message(e));
       setBusy(false);
     }

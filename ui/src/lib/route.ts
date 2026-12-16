@@ -54,12 +54,12 @@ export function formatRoute(r: Route): string {
   }
 }
 
-export function go(r: Route, replace = false): void {
+/** At once: what is typed next goes to the new place (a set `location.hash` is told of only later). */
+export function go(r: Route): void {
   const hash = formatRoute(r);
-  if (replace) {
-    history.replaceState(null, "", hash);
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
-  } else location.hash = hash;
+  if (hash === location.hash) return;
+  history.pushState(null, "", hash);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
 const subscribe = (f: () => void) => {

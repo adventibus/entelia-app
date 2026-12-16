@@ -1,6 +1,7 @@
 // A conversation: its committed history, what is being written now (not saved until the committed answer
 // replaces it), the person's messages on their way, and the questions that wait for them.
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ControlElsewhere } from "../api/session-client";
 import type { Outcome, TranscriptEvent, ToolCall } from "../api/types";
 import { Button } from "../components/Button";
 import { Confirm } from "../components/Confirm";
@@ -161,11 +162,15 @@ const Turn = memo(function Turn({ id, events, send, waitingFor }: { id: string; 
   );
 });
 
-/** What is being written in the conversation's turn and not yet in its transcript. */
-function unsaved(state: State, c: Conversation): Segment[] {
+/** What is being written and not yet in the transcript: in its last turn, or (`next`) in a turn whose
+ * message is not archived yet. */
+function unsaved(state: State, c: Conversation): { segments: Segment[]; next: boolean } {
   const view = liveFor(state, c);
-  const committed = c.events.slice(c.events.findLastIndex((e) => e.kind === "user") + 1).filter((e) => e.kind === "assistant").length;
-  return (view.last === null ? [] : (view.turns.get(view.last) ?? [])).slice(committed).filter((s) => s.text);
+  if (view.last === null) return { segments: [], next: false };
+  const at = c.events.findLastIndex((e) => e.kind === "user");
+  const next = at < 0 || view.last > c.events[at]!.seq;
+  const committed = next ? 0 : c.events.slice(at + 1).filter((e) => e.kind === "assistant").length;
+  return { segments: view.turns.get(view.last)!.slice(committed).filter((s) => s.text), next };
 }
 
 function NotSaved({ segments }: { segments: Segment[] }) {
@@ -268,10 +273,12 @@ export function ChatPane({ id }: { id: string }) {
   const waitingFor = (calls: ToolCall[]) => calls.find((call) => mine.some((p) => asks(call, p)))?.id ?? null;
   const unplacedSends = c.sends.filter((s) => s.seq === undefined);
   const inTurn = c.events.length > 0 && c.events.at(-1)!.kind !== "answer";
-  const segments = unsaved(state, c);
+  const live = unsaved(state, c);
+  // an answer that has come is shown as the message's; its stream is done
+  const segments = (live.next ? unplacedSends.at(0)?.state : c.sends.find((x) => x.seq !== undefined && x.seq === turns.at(-1)?.[0]?.seq)?.state) === "answered" ? [] : live.segments;
   const act = (f: () => Promise<string | void>) => {
     setNote(null);
-    f().then((t) => t && setNote(t), (e) => setNote(message(e)));
+    f().then((t) => t && setNote(t), (e) => !(e instanceof ControlElsewhere) && setNote(message(e))); // the banner asks about that one
   };
 
   return (
@@ -347,11 +354,14 @@ export function ChatPane({ id }: { id: string }) {
               waitingFor={i === turns.length - 1 ? waitingFor(t.flatMap((e) => (e.kind === "assistant" ? e.calls : []))) : null}
             />
           ))}
-          {(unplacedSends.length === 0 || inTurn) && <NotSaved segments={segments} />}
+          {!live.next && <NotSaved segments={segments} />}
           {unplacedSends.map((s, i) => (
-            <OnItsWay key={s.label} c={c} s={s} queued={inTurn || i > 0} />
+            <Fragment key={s.label}>
+              <OnItsWay c={c} s={s} queued={live.next ? i > 0 : inTurn || i > 0} />
+              {live.next && i === 0 && <NotSaved segments={segments} />}
+            </Fragment>
           ))}
-          {unplacedSends.length > 0 && !inTurn && <NotSaved segments={segments} />}
+          {live.next && unplacedSends.length === 0 && <NotSaved segments={segments} />}
           {busy && mine.length === 0 && (c.stopping || segments.length === 0) && <p className="working" role="status">{c.stopping ? "Stopping…" : "Working"}</p>}
           {mine.map((p) => (
             <PromptCard key={p.prompt} p={p} />

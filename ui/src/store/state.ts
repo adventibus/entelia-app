@@ -142,3 +142,11 @@ export const liveFor = (s: Pick<State, "live" | "conversations" | "sessions">, c
   const segments = live.turns.get(turn);
   return segments ? { turns: new Map([[turn, segments]]), last: turn } : NOTHING;
 };
+
+/** Newest first. Ids come from the Engine's rights, which only count up (`alloc.<right>.…`). */
+export function byNewest(a: Conversation, b: Conversation): number {
+  const n = (c: Conversation) => (c.id ?? "").split(".").map(Number).filter(Number.isFinite);
+  const [x, y] = [n(a), n(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0);
+  return a.key < b.key ? 1 : -1;
+}

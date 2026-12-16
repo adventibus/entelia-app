@@ -277,8 +277,6 @@ describe("Needs you", () => {
     const here = await button("Use it here");
     expect(gw.posts("respond")).toHaveLength(0);
     fireEvent.click(here);
-    await waitFor(() => expect(useApp.getState().control).toBeNull(), slow);
-    fireEvent.click(await button("Answer"));
     await screen.findByText(/You answered: “that”/, {}, slow);
   });
 });

@@ -10,10 +10,13 @@
 .app {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100dvh;
+  overflow: hidden;
 }
 .sidebar {
   min-width: 0;
+  min-height: 0;
   background: var(--frame);
   border-right: 1px solid var(--line);
 }
@@ -289,7 +292,11 @@
   margin-left: 4px;
 }
 .start .sent-state {
+  align-self: flex-start;
   text-align: left;
+}
+.sent-state.bad {
+  color: var(--danger);
 }
 .note,
 .working {

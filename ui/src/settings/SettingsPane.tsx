@@ -127,6 +127,10 @@ function SessionSection() {
       setError(message(e));
     }
   };
+  const full = useApp((s) => s.lanesFull !== null);
+  useEffect(() => {
+    if (full && session) void show();
+  }, [full, session]); // eslint-disable-line
   return (
     <Section title="Session" text="Your conversations run in one session, also from other devices. Ending it closes them all; their history and your files stay, and a new session starts.">
       {asking ? (

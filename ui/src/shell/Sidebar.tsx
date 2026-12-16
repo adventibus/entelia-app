@@ -5,15 +5,7 @@ import { Icon, type IconName } from "../components/Icon";
 import { conversationOf } from "../lib/asking";
 import { formatRoute, go, useRoute, type Route } from "../lib/route";
 import { core } from "../store/core";
-import { open, useApp, working, type Conversation } from "../store/state";
-
-/** Newest first. Ids come from the Engine's rights, which only count up (`alloc.<right>.…`). */
-export function byNewest(a: Conversation, b: Conversation): number {
-  const n = (c: Conversation) => (c.id ?? "").split(".").map(Number).filter(Number.isFinite);
-  const [x, y] = [n(a), n(b)];
-  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0);
-  return a.key < b.key ? 1 : -1;
-}
+import { byNewest, open, useApp, working, type Conversation } from "../store/state";
 
 function NavLink({ to, icon, children, count }: { to: Route; icon: IconName; children: string; count?: number }) {
   const at = useRoute();
@@ -64,7 +56,13 @@ export function Sidebar() {
     <div className="side">
       <div className="side-top">
         <span className="wordmark">Entelia</span>
-        <Button onClick={() => go({ pane: "new" })}>
+        <Button
+          onClick={() => {
+            go({ pane: "new" });
+            // also when it is open already
+            requestAnimationFrame(() => document.querySelector<HTMLElement>(".start .composer-text")?.focus());
+          }}
+        >
           <Icon name="compose" size={14} />
           New
         </Button>

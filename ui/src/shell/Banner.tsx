@@ -4,7 +4,7 @@ import { Button } from "../components/Button";
 import { core } from "../store/core";
 import { useApp } from "../store/state";
 import { message } from "../store/words";
-import { go } from "../lib/route";
+import { go, useRoute } from "../lib/route";
 import { TokenForm } from "./Gate";
 
 function useLate(on: boolean, ms: number): boolean {
@@ -19,6 +19,7 @@ function useLate(on: boolean, ms: number): boolean {
 
 export function Banner() {
   const s = useApp();
+  const route = useRoute();
   const [error, setError] = useState<string | null>(null);
   const away = useLate(s.reach !== "ok", 1_200);
   const [busy, setBusy] = useState(false);
@@ -39,7 +40,7 @@ export function Banner() {
     return (
       <div className="banner" role="alert">
         <span>{error ?? "Another device or tab of yours has the place from which questions are answered and work is stopped. Use it here instead?"}</span>
-        <Button disabled={busy} onClick={() => useApp.setState({ control: null })}>
+        <Button disabled={busy} onClick={() => core.leaveControl()}>
           Not now
         </Button>
         <Button
@@ -58,18 +59,11 @@ export function Banner() {
         </Button>
       </div>
     );
-  if (s.lanesFull)
+  if (s.lanesFull && route.pane !== "settings")
     return (
       <div className="banner" role="alert">
         <span>Your session is open in as many tabs and devices as it takes. Close some of them to go on here.</span>
-        <Button
-          onClick={() => {
-            useApp.setState({ lanesFull: null });
-            go({ pane: "settings" });
-          }}
-        >
-          Open Settings
-        </Button>
+        <Button onClick={() => go({ pane: "settings" })}>Open Settings</Button>
       </div>
     );
   if (away)

@@ -7,11 +7,12 @@ import { ControlElsewhere, randomId, Refused, SessionClient, sleep, type Body, t
 import { claimSlot, forgetSlots, leaveSlots } from "../api/slots";
 import { follow } from "../api/stream";
 import type { Me, Outcome, Prompt, SessionInfo, LocalStatus, LaneView } from "../api/types";
+import { conversationOf } from "../lib/asking";
 import { draft } from "../lib/drafts";
 import { limiter } from "../lib/limit";
 import { applyEvents, NOTHING } from "../lib/stream-text";
 import { chain, isTranscriptFile, link, tips, title, type Link } from "../lib/transcript";
-import { initial, open, useApp, working, type Conversation, type Send, type State } from "./state";
+import { byNewest, initial, open, useApp, working, type Conversation, type Send, type State } from "./state";
 import { message, outcomeError, refusal } from "./words";
 
 const set = useApp.setState;
@@ -52,10 +53,14 @@ export class Core {
   private readonly pollers = new Set<string>();
   private readonly listedDirs = new Map<string, string[]>();
   private readonly titling = new Set<string>();
+  /** Questions whose conversation was looked for. */
+  private readonly sought = new Set<string>();
   private readonly files = limiter(6);
   private generation: number | null = null;
   private making: Promise<string> | null = null;
   private listing: Promise<void> | null = null;
+  /** What waits for the person to take the control lane here. */
+  private wanted: (() => Promise<void>) | null = null;
   private lastListed = 0;
 
   // ---- start and sign-in -------------------------------------------------------------------------
@@ -133,9 +138,9 @@ export class Core {
     this.stopped = new AbortController();
     for (const c of this.clients.values()) void c.then((x) => x.dispose()).catch(() => {});
     for (const m of [this.clients, this.watched, this.links, this.refreshing, this.listedDirs]) m.clear();
-    for (const s of [this.again, this.pollers, this.titling]) s.clear();
+    for (const s of [this.again, this.pollers, this.titling, this.sought]) s.clear();
     this.generation = null;
-    this.making = this.listing = null;
+    this.making = this.listing = this.wanted = null;
   }
 
   private async enter(): Promise<void> {
@@ -369,6 +374,7 @@ export class Core {
           const mine = a.body.prompts.map((p) => ({ ...p, session }));
           const before = get().prompts.filter((p) => p.session === session);
           if (JSON.stringify(before) !== JSON.stringify(mine)) set((s) => ({ prompts: [...s.prompts.filter((p) => p.session !== session), ...mine] }));
+          void this.locate(session);
         }
       } catch (e) {
         if (signal.aborted) throw e;
@@ -376,6 +382,23 @@ export class Core {
       }
       const busy = Object.values(get().conversations).some((c) => c.session === session && working(c));
       await sleep(busy ? 1_000 : document.hidden ? 15_000 : 4_000, signal);
+    }
+  }
+
+  /** Finds the conversation each open question comes from: the ones at work are read again, then the
+   * newest of the others. Each question is looked for once. */
+  private async locate(session: string): Promise<void> {
+    const lost = () => get().prompts.filter((p) => p.session === session && p.status === "pending" && !conversationOf(get(), p));
+    const fresh = lost().filter((p) => !this.sought.has(p.prompt));
+    if (!fresh.length || !get().listed) return;
+    for (const p of fresh) this.sought.add(p.prompt);
+    const here = Object.values(get().conversations).filter((c) => c.session === session && c.id && !c.closed);
+    const known = here.filter((c) => c.load === "yes" && (working(c) || c.sends.length > 0));
+    await Promise.all(known.map((c) => this.refresh(c.key)));
+    for (const c of here.filter((x) => x.load === "no").sort(byNewest).slice(0, 12)) {
+      if (!lost().some((p) => fresh.some((f) => f.prompt === p.prompt))) return;
+      await this.refresh(c.key);
+      this.poll(c.key);
     }
   }
 
@@ -410,7 +433,7 @@ export class Core {
   /** The person's choice: every conversation of the session closes; its history and files stay. */
   async endSession(session: string): Promise<void> {
     const client = await this.client(session);
-    const out = await this.controlled(session, () => client.request({ op: "end" }));
+    const out = await this.controlled(session, () => this.endSession(session), () => client.request({ op: "end" }));
     if (out.kind === "refused" && out.error !== "ended") throw new Error(refusal(out.error));
     if (out.kind === "unknown" || out.kind === "missing") throw new Error("Whether the session ended is not known. Look again in a moment.");
     await client.releaseAll();
@@ -422,19 +445,31 @@ export class Core {
   }
 
   /** Runs a control request; if another device holds the control lane, the person is asked. */
-  private async controlled<T>(session: string, f: () => Promise<T>): Promise<T> {
+  private async controlled<T>(session: string, again: () => Promise<void>, f: () => Promise<T>): Promise<T> {
     try {
       return await f();
     } catch (e) {
-      if (e instanceof ControlElsewhere) set({ control: { session, lane: e.lane } });
+      if (e instanceof ControlElsewhere) {
+        this.wanted = again;
+        set({ control: { session, lane: e.lane } });
+      }
       throw e;
     }
   }
 
+  /** The person chose this page: it takes the place, and does what was asked for. */
   async takeControl(): Promise<void> {
     const c = get().control;
     if (!c) return;
     await (await this.client(c.session)).takeControl(c.lane);
+    set({ control: null });
+    const again = this.wanted;
+    this.wanted = null;
+    await again?.();
+  }
+
+  leaveControl(): void {
+    this.wanted = null;
     set({ control: null });
   }
 
@@ -449,7 +484,9 @@ export class Core {
 
   async closeLane(session: string, lane: string): Promise<void> {
     await (await this.client(session)).takeControl(lane);
+    if (!get().lanesFull) return;
     set({ lanesFull: null });
+    void this.list(true);
   }
 
   // ---- files (user-api.md "Files") ---------------------------------------------------------------------
@@ -496,7 +533,10 @@ export class Core {
   list(force = false): Promise<void> {
     if (!force && Date.now() - this.lastListed < 10_000) return Promise.resolve();
     this.listing ??= this.readList()
-      .then(() => set({ listed: true, listError: null }))
+      .then(() => {
+        set({ listed: true, listError: null });
+        for (const x of get().sessions) if (!x.ended) void this.locate(x.session);
+      })
       .catch((e) => {
         if (!isAbort(e) && !(e instanceof SignedOut)) set({ listed: true, listError: message(e) });
       })
@@ -823,10 +863,10 @@ export class Core {
 
   // ---- control: stop, close, refresh, respond --------------------------------------------------------------
 
-  private async control(key: string, body: Body): Promise<Outcome> {
+  private async control(key: string, body: Body, again: () => Promise<void>): Promise<Outcome> {
     const c = get().conversations[key]!;
     const client = await this.client(c.session);
-    const out = await this.controlled(c.session, () => client.request({ ...body, conversation: c.id! }, this.stopped.signal));
+    const out = await this.controlled(c.session, again, () => client.request({ ...body, conversation: c.id! }, this.stopped.signal));
     if (out.kind === "done") return out.result;
     throw new Error(out.kind === "refused" ? refusal(out.error) : "Whether this was done is not known. Look at the conversation before trying again.");
   }
@@ -834,11 +874,15 @@ export class Core {
   async stopTurn(key: string): Promise<void> {
     this.change(key, () => ({ stopping: true }));
     try {
-      const out = await this.control(key, { op: "stop" });
-      if ("refused" in out && out.refused === "already_stopped") {
+      const out = await this.control(key, { op: "stop" }, () => this.stopTurn(key));
+      if ("refused" in out) {
+        if (out.refused !== "already_stopped") throw new Error(outcomeError(out));
+        this.markClosed(key);
+      } else if ("ok" in out && (out.ok as { stopped?: boolean } | null)?.stopped === false) {
+        // nothing is at work in it, whatever its history looks like (a restore)
         await this.refresh(key);
         this.idle(key);
-      } else if ("refused" in out) throw new Error(outcomeError(out));
+      }
     } finally {
       this.change(key, () => ({ stopping: false }));
       void this.refresh(key);
@@ -846,7 +890,7 @@ export class Core {
   }
 
   async closeConversation(key: string): Promise<void> {
-    const out = await this.control(key, { op: "close" });
+    const out = await this.control(key, { op: "close" }, () => this.closeConversation(key));
     if ("refused" in out && !["closed", "closing", "unknown_conversation"].includes(String(out.refused))) throw new Error(outcomeError(out));
     this.markClosed(key);
     void this.refresh(key);
@@ -861,7 +905,7 @@ export class Core {
 
   /** The agent looks again for tools, MCP servers and skills. */
   async rediscover(key: string): Promise<{ tools: number; skills: number }> {
-    const out = await this.control(key, { op: "refresh" });
+    const out = await this.control(key, { op: "refresh" }, async () => {});
     if (!("ok" in out)) throw new Error(outcomeError(out));
     const ok = out.ok as { tools?: unknown[]; skills?: unknown[] };
     return { tools: ok.tools?.length ?? 0, skills: ok.skills?.length ?? 0 };
@@ -875,9 +919,10 @@ export class Core {
     let posted: Posted;
     try {
       client = await this.client(session);
-      posted = await this.controlled(session, () => client.post(label, { op: "respond", prompt, answer }));
+      posted = await this.controlled(session, () => this.respond(session, prompt, answer), () => client.post(label, { op: "respond", prompt, answer }));
     } catch (e) {
-      if (!isAbort(e)) act({ state: "refused", error: message(e) });
+      if (e instanceof ControlElsewhere) set((s) => ({ actions: Object.fromEntries(Object.entries(s.actions).filter(([k]) => k !== prompt)) }));
+      else if (!isAbort(e)) act({ state: "refused", error: message(e) });
       return;
     }
     await this.followResponse(client, label, posted, act);

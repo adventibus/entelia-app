@@ -10,6 +10,7 @@ const REFUSED: Record<string, string> = {
   unknown_conversation: "The session does not know this conversation any more.",
   unknown_session: "The session is gone.",
   quota: "The session is full of answers that nobody has read yet. Wait a moment and try again; if it stays, end the session in Settings.",
+  lanes: "Your session is open in as many tabs and devices as it takes.",
   forbidden: "You are not allowed to do this here.",
   not_authorized: "You are not allowed to do this here.",
   generation_changed: "The system was restored while this was sent. It was not sent.",

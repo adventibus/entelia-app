@@ -59,8 +59,18 @@ export function outstanding(events: TranscriptEvent[]): ToolCall[] {
 /** Whether `call` is what the prompt is about. The API does not say which conversation asks. */
 export function asks(call: ToolCall, p: Pick<Prompt, "question">): boolean {
   const ask = readPrompt(p.question);
-  if (ask.kind === "approval") return call.name === ask.tool;
-  if (ask.kind === "plan") return call.name === "plan__propose";
+  if (ask.kind === "approval") return call.name === ask.tool && (ask.input === null || same(ask.input, call.input));
+  if (ask.kind === "plan") {
+    const steps = call.input.steps;
+    return call.name === "plan__propose" && Array.isArray(steps) && steps.length === ask.steps.length && steps.every((s: { tool?: unknown }, i) => s?.tool === ask.steps[i]!.tool);
+  }
   if (ask.kind === "authorize") return call.name.startsWith(`${ask.service}__`);
   return call.name === "ui__ask" && call.input.question === p.question;
+}
+
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
+  const [x, y] = [Object.entries(a), b as Record<string, unknown>];
+  return x.length === Object.keys(y).length && x.every(([k, v]) => k in y && same(v, y[k]));
 }
