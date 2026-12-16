@@ -1,0 +1,41 @@
+// "Needs you": every question of the person's sessions, the open ones first.
+import { Page } from "../shell/Page";
+import { formatRoute } from "../lib/route";
+import { conversationOf } from "../lib/asking";
+import { useApp } from "../store/state";
+import { PromptCard } from "./PromptCard";
+
+export function NeedsPane() {
+  const prompts = useApp((s) => s.prompts);
+  const state = useApp();
+  const pending = prompts.filter((p) => p.status === "pending");
+  const settled = prompts.filter((p) => p.status !== "pending").reverse();
+  return (
+    <Page title="Needs you">
+      <div className="column">
+        {pending.length === 0 && <p className="empty">Nothing needs you. Questions and approvals appear here while an agent works.</p>}
+        {pending.map((p) => {
+          const c = conversationOf(state, p);
+          return (
+            <div key={p.prompt} className="needs-item">
+              {c && (
+                <a className="needs-from ellipsis" href={formatRoute({ pane: "chat", key: c.key })}>
+                  {c.title ?? "Conversation"}
+                </a>
+              )}
+              <PromptCard p={p} />
+            </div>
+          );
+        })}
+        {settled.length > 0 && (
+          <>
+            <h2 className="section-title">Answered</h2>
+            {settled.map((p) => (
+              <PromptCard key={p.prompt} p={p} />
+            ))}
+          </>
+        )}
+      </div>
+    </Page>
+  );
+}

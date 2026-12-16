@@ -1,0 +1,79 @@
+{
+ "files": {
+  "00000000-f8d4f531aece1cd3.json": "{\"kind\": \"user\", \"prev\": \"\", \"seq\": 0, \"text\": \"\\uc548\\ub155\\ud558\\uc138\\uc694 \\u201cquoted\\u201d \\n \\ud83d\\ude42 <b>\"}",
+  "00000001-02239c5808091aac.json": "{\"calls\": [{\"id\": \"c1_0\", \"input\": {\"argv\": [\"ls\"], \"n\": 1.5}, \"name\": \"sandbox__run\"}], \"kind\": \"assistant\", \"prev\": \"f8d4f531aece1cd3\", \"seq\": 1, \"text\": \"\"}",
+  "00000002-b3a790a79e1eb4f9.json": "{\"cid\": \"c1_0\", \"content\": {\"uncertain\": \"it may have run, or not, and its effects are unknown; it is not repeated automatically. Ask the user before doing it again in any form.\"}, \"kind\": \"result\", \"prev\": \"02239c5808091aac\", \"seq\": 2}",
+  "00000003-a0ae22e279ec19a7.json": "{\"kind\": \"answer\", \"prev\": \"b3a790a79e1eb4f9\", \"seq\": 3, \"text\": \"done\"}"
+ },
+ "events": [
+  {
+   "kind": "user",
+   "seq": 0,
+   "text": "안녕하세요 “quoted” \n 🙂 <b>"
+  },
+  {
+   "calls": [
+    {
+     "id": "c1_0",
+     "input": {
+      "argv": [
+       "ls"
+      ],
+      "n": 1.5
+     },
+     "name": "sandbox__run"
+    }
+   ],
+   "kind": "assistant",
+   "seq": 1,
+   "text": ""
+  },
+  {
+   "cid": "c1_0",
+   "content": {
+    "uncertain": "it may have run, or not, and its effects are unknown; it is not repeated automatically. Ask the user before doing it again in any form."
+   },
+   "kind": "result",
+   "seq": 2
+  },
+  {
+   "kind": "answer",
+   "seq": 3,
+   "text": "done"
+  }
+ ],
+ "head": "a0ae22e279ec19a7",
+ "branch": {
+  "00000002-2fc7a34fcafef542.json": "{\"kind\": \"answer\", \"prev\": \"02239c5808091aac\", \"seq\": 2, \"text\": \"another end\"}"
+ },
+ "branchHead": "2fc7a34fcafef542",
+ "branchEvents": [
+  {
+   "kind": "user",
+   "seq": 0,
+   "text": "안녕하세요 “quoted” \n 🙂 <b>"
+  },
+  {
+   "calls": [
+    {
+     "id": "c1_0",
+     "input": {
+      "argv": [
+       "ls"
+      ],
+      "n": 1.5
+     },
+     "name": "sandbox__run"
+    }
+   ],
+   "kind": "assistant",
+   "seq": 1,
+   "text": ""
+  },
+  {
+   "kind": "answer",
+   "seq": 2,
+   "text": "another end"
+  }
+ ]
+}

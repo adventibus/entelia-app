@@ -1,0 +1,277 @@
+// The gateway and the User executor as the tests need them, in memory: lanes, numbered requests with
+// generation fencing, release, files, prompts, conversations archived as the Agent archives them.
+// Written from entelia_session/gateway.py, user.py and lanes.py; the real ones are used end to end.
+import { createHash } from "node:crypto";
+import type { LaneKind, Outcome } from "../api/types";
+
+interface Entry {
+  op: string;
+  lane: string;
+  seq: number;
+  body: string;
+  status: string;
+  out?: Outcome;
+  conversation?: string;
+  observation?: unknown;
+}
+
+interface LaneState {
+  owner: string;
+  kind: LaneKind;
+  from: number;
+  low: number;
+  to: number;
+  open: boolean;
+}
+
+const kindOf = (op: string): LaneKind => (["respond", "stop", "close", "end"].includes(op) ? "control" : "work");
+const canonical = (v: unknown): string =>
+  Array.isArray(v) ? `[${v.map(canonical).join(", ")}]` : v && typeof v === "object" ? `{${Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => `${JSON.stringify(k)}: ${canonical(x)}`).join(", ")}}` : JSON.stringify(v);
+
+export class FakeSession {
+  lanes: Record<string, LaneState> = {};
+  requests: Record<string, Entry> = {};
+  prompts: { prompt: string; question: string; status: string; answer?: unknown; by?: string }[] = [];
+  nextSeq = 0;
+  ending = false;
+  conversations: Record<string, { open: boolean; seq: number; prev: string }> = {};
+  stream: Record<string, unknown>[] = [];
+  streamFirst = 0;
+}
+
+export class FakeGateway {
+  generation = 1;
+  journal = 10;
+  laneSize = 1024;
+  maxWorkLanes = 16;
+  files = new Map<string, string>();
+  sessions = new Map<string, FakeSession>();
+  tokens: Record<string, string> = { tok: "alice" };
+  log: { method: string; path: string; body: Record<string, unknown> }[] = [];
+  /** A chance for a test to answer, or to fail, before (return) or after (a function) the gateway does. */
+  intercept: (method: string, path: string, body: Record<string, unknown>) => Response | "drop" | "drop-after" | undefined = () => undefined;
+  /** What the Agent does with a message; null leaves it dispatched. */
+  agent: (text: string, session: string, conversation: string) => Outcome | null = (text) => ({ ok: { text: `echo: ${text}` } });
+  config: unknown = { auth: { kind: "token" } };
+  local: (method: string, path: string, body: Record<string, unknown>) => [number, unknown] = () => [404, {}];
+  private ids = 0;
+
+  fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+    const path = String(input);
+    const method = init.method ?? "GET";
+    const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    init.signal?.throwIfAborted();
+    const act = this.intercept(method, path, body);
+    if (act instanceof Response) return act;
+    if (act === "drop") throw new TypeError("network");
+    const bearer = new Headers(init.headers).get("Authorization")?.replace("Bearer ", "") ?? "";
+    this.log.push({ method, path, body });
+    if (path.includes("/stream?")) return this.streamed(path, init.signal ?? undefined);
+    const [status, out] = this.route(method, path, body, bearer);
+    if (act === "drop-after") throw new TypeError("network");
+    return new Response(JSON.stringify(out), { status, headers: { "Content-Type": "application/json" } });
+  };
+
+  posts(op?: string): Record<string, unknown>[] {
+    return this.log.filter((l) => l.method === "POST" && /\/(requests|prompts\/[^/]+)$/.test(l.path) && (op === undefined || l.body.op === op || (op === "respond" && l.path.includes("/prompts/")))).map((l) => l.body);
+  }
+
+  session(id = "session0"): FakeSession {
+    let s = this.sessions.get(id);
+    if (!s) this.sessions.set(id, (s = new FakeSession()));
+    return s;
+  }
+
+  /** A restore to before `keep` requests: the rest of the record is gone, and the generation is new. */
+  restore(keep: (r: Entry) => boolean = () => false): void {
+    this.generation++;
+    for (const s of this.sessions.values()) for (const [k, r] of Object.entries(s.requests)) if (!keep(r)) delete s.requests[k];
+  }
+
+  archive(session: string, conv: string, event: Record<string, unknown>): void {
+    const c = (this.session(session).conversations[conv] ??= { open: true, seq: 0, prev: "" });
+    const text = canonical({ ...event, seq: c.seq, prev: c.prev });
+    const digest = createHash("sha256").update(text).digest("hex").slice(0, 16);
+    this.files.set(`/users/alice/.entelia/conversations/${session}/${conv}/transcript/${String(c.seq).padStart(8, "0")}-${digest}.json`, text);
+    c.seq++;
+    c.prev = digest;
+  }
+
+  /** The request `seq` is answered (a message held by `agent` answering null). */
+  finish(session: string, op: string, out: Outcome): void {
+    const s = this.session(session);
+    const r = Object.values(s.requests).find((x) => x.op === op && x.status === "dispatched");
+    if (!r) throw new Error(`no ${op} at work`);
+    r.status = "done";
+    r.out = out;
+    if (op === "message" && "ok" in out) this.archive(session, r.conversation!, { kind: "answer", text: (out.ok as { text: string }).text });
+  }
+
+  private async streamed(path: string, signal?: AbortSignal): Promise<Response> {
+    const m = /sessions\/([^/]+)\/stream\?from=(\d+)&wait=(\d+)/.exec(path)!;
+    const s = this.sessions.get(m[1]!);
+    if (!s) return new Response("{}", { status: 404 });
+    const from = Number(m[2]);
+    const events = () => {
+      const kept = s.stream.filter((e) => (e.id as number) >= from);
+      return from < s.streamFirst ? [{ id: from, gap: { from, to: s.streamFirst }, next: s.streamFirst, committed: false }, ...kept] : kept;
+    };
+    for (let i = 0; i < Number(m[3]) * 50 && events().length === 0; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      signal?.throwIfAborted();
+    }
+    return new Response(events().map((e) => `id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { status: 200 });
+  }
+
+  delta(session: string, turn: number, n: number, rest: Record<string, unknown>): void {
+    const s = this.session(session);
+    s.stream.push({ id: (s.stream.at(-1)?.id as number | undefined ?? s.streamFirst - 1) + 1, turn, n, ...rest, committed: false });
+  }
+
+  private route(method: string, path: string, body: Record<string, unknown>, bearer: string): [number, unknown] {
+    if (path === "/config.json") return [200, this.config];
+    const principal = this.tokens[bearer];
+    if (!principal) return [401, { error: "unauthorized" }];
+    if (path.startsWith("/local/")) return this.local(method, path, body);
+    const meta = { generation: this.generation, journal_length: ++this.journal };
+    if (path === "/v1/me") return [200, { principal, home: `/users/${principal}/.entelia` }];
+    if (path === "/v1/sessions" && method === "GET") return [200, { sessions: [...this.sessions].map(([session, s]) => ({ session, ready: !s.ending, ended: s.ending })), ...meta }];
+    if (path === "/v1/sessions") {
+      const id = `session${this.sessions.size}`;
+      this.session(id);
+      return [202, { session: id }];
+    }
+    const [, , , sid = "", ...rest] = path.split("/");
+    const s = this.sessions.get(sid);
+    if (!s) return [404, { error: "unknown_session" }];
+    if (rest.length === 0) return [200, { ready: !s.ending, ended: s.ending, ...meta }];
+    if (rest[0] === "prompts" && method === "GET") return [200, { prompts: s.prompts, ...meta }];
+    if (rest[0] === "lanes" && rest.length === 1) return [200, { next_seq: s.nextSeq, lanes: Object.entries(s.lanes).map(([id, l]) => this.laneView(s, id, l)), ...meta }];
+    if (rest[0] === "lanes" && method === "GET") return [200, { ...this.status(s, rest[1]!, Number(rest[3])), ...meta }];
+    if (body.generation !== this.generation) return [409, { error: "generation_changed", generation: this.generation }];
+    if (rest[0] === "lanes" && method === "PUT") return this.reserve(s, principal, rest[1]!, body, meta);
+    if (rest[0] === "lanes") {
+      const l = s.lanes[rest[1]!];
+      if (!l) return [409, { error: "lane" }];
+      l.open = false;
+      return [202, { lane: rest[1] }];
+    }
+    if (body.op === "release") return this.release(s, body);
+    return this.take(s, sid, principal, rest[0] === "prompts" ? { ...body, op: "respond", prompt: decodeURIComponent(rest[1]!) } : body);
+  }
+
+  private laneView(s: FakeSession, id: string, l: LaneState) {
+    const held = Object.values(s.requests).filter((r) => r.lane === id).map((r) => r.seq);
+    return { lane: id, ...l, next: held.length ? Math.max(...held) + 1 : l.low };
+  }
+
+  private reserve(s: FakeSession, owner: string, id: string, body: Record<string, unknown>, meta: object): [number, unknown] {
+    const at = s.lanes[id];
+    if (at) return [200, { ...this.laneView(s, id, at), ...meta }];
+    if (body.at !== s.nextSeq) return [409, { error: "stale", next_seq: s.nextSeq }];
+    const mine = Object.values(s.lanes).filter((l) => l.owner === owner && l.open && l.kind === body.kind);
+    if (body.kind === "work" && mine.length >= this.maxWorkLanes) return [429, { error: "lanes" }];
+    if (body.kind === "control" && mine.length) return [202, { lane: id }]; // U refuses it silently
+    s.lanes[id] = { owner, kind: body.kind as LaneKind, from: s.nextSeq, low: s.nextSeq, to: s.nextSeq + this.laneSize, open: true };
+    s.nextSeq += this.laneSize;
+    return [202, { lane: id }];
+  }
+
+  private release(s: FakeSession, body: Record<string, unknown>): [number, unknown] {
+    const l = s.lanes[body.lane as string];
+    const below = body.below as number;
+    if (!l) return [409, { error: "lane" }];
+    if (below > l.to) return [400, { error: "bad_request" }];
+    const covered = Object.entries(s.requests).filter(([, r]) => r.lane === body.lane && r.seq < below);
+    if (covered.some(([, r]) => r.status !== "done" && !r.observation)) return [409, { error: "unsettled" }];
+    for (const [k] of covered) delete s.requests[k];
+    l.low = Math.max(l.low, below);
+    if (l.low === l.to) delete s.lanes[body.lane as string];
+    return [202, { lane: body.lane }];
+  }
+
+  private status(s: FakeSession, lane: string, seq: number): Record<string, unknown> {
+    const l = s.lanes[lane];
+    const r = s.requests[seq];
+    if (!l) return { status: "unknown" };
+    if (r && r.lane === lane) return { status: r.status, ...(r.out ? { result: r.out } : {}), ...(r.conversation ? { conversation: r.conversation } : {}), ...(r.observation ? { observation: r.observation } : {}) };
+    return { status: seq < l.low ? "retired" : "unknown" };
+  }
+
+  private take(s: FakeSession, sid: string, principal: string, body: Record<string, unknown>): [number, unknown] {
+    const op = body.op as string;
+    const seq = body.seq as number;
+    const l = s.lanes[body.lane as string];
+    if (typeof seq !== "number") return [400, { error: "seq_required" }];
+    if (!l || l.owner !== principal || seq < l.from || seq >= l.to || l.kind !== kindOf(op)) return [409, { error: "lane" }];
+    if (seq < l.low) return [409, { error: "released" }];
+    if (!l.open) return [409, { error: "closed" }];
+    if (s.ending && !["respond", "end"].includes(op)) return [409, { error: "ended" }];
+    const same = JSON.stringify({ ...body, generation: 0, key: 0 });
+    if (s.requests[seq]) return [202, { seq }];
+    const r: Entry = { op, lane: body.lane as string, seq, body: same, status: "done" };
+    s.requests[seq] = r;
+    const conv = body.conversation as string | undefined;
+    if (op === "open") {
+      const id = `alloc.${++this.ids}.0.5`;
+      s.conversations[id] = { open: true, seq: 0, prev: "" };
+      r.out = { ok: { conversation: id } };
+      r.conversation = id;
+    } else if (op === "file") r.out = this.file(body);
+    else if (op === "end") {
+      s.ending = true;
+      r.out = { ok: {} };
+    } else if (op === "respond") {
+      const p = s.prompts.find((x) => x.prompt === body.prompt);
+      if (!p) r.out = { refused: "unknown_prompt" };
+      else if (p.status === "pending") {
+        Object.assign(p, { status: "resolved", answer: body.answer, by: principal });
+        r.out = { ok: { answer: body.answer, by: principal } };
+      } else {
+        r.status = "accepted";
+        r.observation = p.status === "withdrawn" ? { status: "withdrawn" } : { status: "already_resolved", resolution: { answer: p.answer, by: p.by } };
+      }
+    } else if (!conv || !s.conversations[conv]) r.out = { refused: "unknown_conversation" };
+    else if (!s.conversations[conv].open) r.out = { refused: "closed" };
+    else if (op === "close") {
+      s.conversations[conv].open = false;
+      r.out = { ok: {} };
+    } else if (op === "message") {
+      r.conversation = conv;
+      r.status = "dispatched";
+      const out = this.agent(String(body.text), sid, conv);
+      if (!(out && "refused" in out)) this.archive(sid, conv, { kind: "user", text: body.text });
+      if (out) this.finishEntry(sid, conv, r, out);
+    } else r.out = { ok: op === "stop" ? { stopped: true } : { tools: ["a"], skills: [] } };
+    return [202, { seq }];
+  }
+
+  private finishEntry(sid: string, conv: string, r: Entry, out: Outcome): void {
+    r.status = "done";
+    r.out = out;
+    if ("ok" in out) this.archive(sid, conv, { kind: "answer", text: (out.ok as { text: string }).text });
+  }
+
+  private file(b: Record<string, unknown>): Outcome {
+    const path = String(b.path);
+    const under = [...this.files.keys()].filter((p) => p.startsWith(`${path}/`));
+    switch (b.action) {
+      case "list":
+        return { ok: { names: [...new Set(under.map((p) => p.slice(path.length + 1).split("/")[0]!))].sort() } };
+      case "read": {
+        const text = this.files.get(path);
+        if (text === undefined) return { refused: "not_found" };
+        return { ok: b.encoding === "base64" ? { data: Buffer.from(text).toString("base64") } : { text } };
+      }
+      case "stat":
+        return this.files.has(path) ? { ok: { kind: "file", size: this.files.get(path)!.length } } : under.length ? { ok: { kind: "dir" } } : { refused: "not_found" };
+      case "write":
+        this.files.set(path, b.encoding === "base64" ? Buffer.from(String(b.data), "base64").toString() : String(b.text));
+        return { ok: {} };
+      case "delete":
+        return { ok: { deleted: this.files.delete(path) } };
+      default:
+        return { refused: "bad_request" };
+    }
+  }
+}
