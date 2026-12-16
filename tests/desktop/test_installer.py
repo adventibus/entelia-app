@@ -16,6 +16,7 @@ from person import Person, until
 
 HERE = Path(__file__).resolve().parent
 DEB = os.environ.get("ENTELIA_DEB")
+APPIMAGE = os.environ.get("ENTELIA_APPIMAGE")
 HOME = "/home/person/.config/Entelia/system"
 pytestmark = pytest.mark.skipif(not DEB, reason="ENTELIA_DEB is not set")
 
@@ -29,14 +30,14 @@ def docker(*args: str, check: bool = True) -> str:
 class Machine:
     """A container on a network that leads nowhere but to this host (the test, and its model)."""
 
-    def __init__(self) -> None:
+    def __init__(self, package: str) -> None:
         self.name = f"entelia-desk-{secrets.token_hex(3)}"
         docker("build", "-q", "-t", "entelia-test-desktop", str(HERE))
         docker("network", "create", "--internal", self.name)
         # Chromium's and bubblewrap's own sandboxes need the namespaces a real machine gives them
         docker("run", "-d", "--init", "--name", self.name, "--network", self.name, "--shm-size", "1g", "--memory", "3g", "--cap-add", "SYS_ADMIN",
                "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined", "--security-opt", "systempaths=unconfined",
-               "-v", f"{Path(DEB).resolve()}:/entelia.deb:ro", "entelia-test-desktop", "sleep", "infinity")
+               "-v", f"{Path(package).resolve()}:/entelia{Path(package).suffix}:ro", "entelia-test-desktop", "sleep", "infinity")
         [net] = __import__("json").loads(docker("inspect", self.name))[0]["NetworkSettings"]["Networks"].values()
         self.ip = net["IPAddress"]
         self.host = docker("network", "inspect", self.name, "-f", "{{(index .IPAM.Config 0).Gateway}}")
@@ -45,9 +46,9 @@ class Machine:
     def run(self, command: str, user: str = "person", check: bool = True) -> str:
         return docker("exec", "-u", user, self.name, "sh", "-c", command, check=check)
 
-    def start(self) -> None:
+    def start(self, app: str = "/opt/Entelia/entelia-desktop") -> None:
         docker("exec", "-d", "-u", "person", "-e", "HOME=/home/person", self.name, "sh", "-c",
-               "xvfb-run -a -s '-screen 0 1280x860x24' /opt/Entelia/entelia-desktop --remote-debugging-port=9222 > /tmp/app.log 2>&1")
+               f"xvfb-run -a -s '-screen 0 1280x860x24' {app} --remote-debugging-port=9222 > /tmp/app.log 2>&1")
         until(lambda: self.run(f"cat {HOME}/port", check=False), "the app's local system", 60)
 
     def reach(self, port: int) -> str:
@@ -80,7 +81,7 @@ class Machine:
 
 @pytest.fixture(scope="module")
 def machine():
-    m = Machine()
+    m = Machine(DEB)
     yield m
     logs = m.run(f"tail -n 60 {HOME}/logs/*.log /tmp/app.log", check=False)
     (Path(os.environ.get("TMPDIR", "/var/tmp")) / "desktop.log").write_text(logs)
@@ -152,3 +153,20 @@ def test_it_is_removed_and_the_persons_data_stays(machine):
     machine.run("dpkg -r entelia-desktop", user="root")
     assert not machine.run("ls -d /opt/Entelia", check=False)
     assert machine.run(f"ls {HOME}/workspace/users/me").split() == ["out.txt", "window.txt"]
+
+
+@pytest.mark.skipif(not APPIMAGE, reason="ENTELIA_APPIMAGE is not set")
+def test_the_appimage_runs_without_an_installation(model):
+    """Unpacked by itself, as a machine without FUSE has to. Chromium's own sandbox cannot work from an
+    AppImage in a container (no set-uid file, no AppArmor profile): it is off here, and only here."""
+    m = Machine(APPIMAGE)
+    try:
+        m.start("/entelia.AppImage --appimage-extract-and-run --no-sandbox")
+        app = m.app()
+        until(lambda: app.get("/local/status").json()["state"] == "settings", "the system built", 120)
+        m.window("first", f"http://{m.host}:{model.http.server_address[1]}/v1")
+        m.run("pkill -KILL -x entelia-desktop")
+        until(lambda: not m.system(), "the local system ended with the app", 60)
+    finally:
+        docker("rm", "-f", m.name, check=False)
+        docker("network", "rm", m.name, check=False)
