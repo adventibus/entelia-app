@@ -422,7 +422,8 @@ request.
   retires by the `seq` watermark. Requests without a `seq` are never retired, so they grow without
   limit. A released `key` sent again without a `seq`, or with `seq ≥ low`, makes a new entry. That
   violates "a retired key takes no new entry".
-- **E-01, forget generation (P0).** `forget(before)` has no `expected_generation`.
+- **E-01, forget generation (P0).** `forget(before)` has no `expected_generation`. A restore just
+  before it makes it delete, for good, history of a generation its operator never saw.
 - **E-08, performance regression (P1).** The figures are single runs. No automated five-run median
   exists yet.
 
@@ -451,7 +452,8 @@ minimum is 90 % of the measured figure.
 
 Also required: p95 latency regression at most 20 %, and no safety violation during the runs. The
 measurement doc records 853 activations/s for 16 Workers through 3 Engines after the hardening.
-That is under the 986 bar, so the five-run median decides.
+Two later runs of that workload gave 1 045 and 1 042. The
+five-run median decides.
 
 ##### Order of work
 
@@ -488,17 +490,54 @@ Done in entelia-sel `c8377f4`:
   that fail with `--runxfail`, and 7 guards.
 - **Construction:** `docs/spec/proposals/request-identity.md`, for review before Phase 2.
 
+##### Phase 1 review (2026-12-16)
+
+The defects, the Lean names of the contract table and the test results were checked and hold. The
+first construction for SEL-02 did not; revision 2 of `request-identity.md` replaces it, after an
+independent review whose findings are applied:
+
+| Found in revision 1 | Revision 2 |
+|---|---|
+| a recorded release entry is never released, so no session could end | a release is no entry; its lane records it |
+| 16 lost lanes lock a user out: a release needed a live lane | no number needed; `GET …/lanes` |
+| `below` past the numbers handed out retires later lanes at birth (I0) | `below ≤ to` |
+| one bound per user: one tab's release retires another's answers | one bound per lane |
+| a retry after a restore runs again, unnoticed | requests carry `generation` |
+| `delegate` is `done` at intake: a release in the same commit removes the ground of the delegation (I4), and the delegation is used in the commit that adds it (I0) | a transition settles it; not used before |
+| after a restore, a read by `seq` alone can return another client's result | reads name the lane |
+| the tests send no lane, so they would stay `xfail` after a correct fix | rewritten first |
+
+##### Phase 2, first items
+
+1. **E-01**, done in the Engine's own release work (2026-12-16), not by the SEL session: `forget` takes `expected_generation`, **required**: the API
+   is unreleased and the deletion permanent. Compared in the first read and again in the
+   transaction that deletes; `409 generation_changed {generation}` and nothing deleted otherwise.
+   A forget never goes on to a new generation by itself (today it replays and retries). In the
+   Engine, HTTP, CLI and Python client, `api.md` and `engine.md` §3.7. Tests: a restore before the
+   call; a restore between its replay and its deletion; a repeated request.
+2. **SEL-02 tests** rewritten to revision 2 (its §8).
+3. Then E-02, E-03, E-05, E-08, C-01 and C-05, as ordered above.
+
+**SEL-01, for Phase 3.**
+- A release removes only `done` entries; `intent` and `uncertain` stay, and the checker says so.
+- An entry that settles after its key was released becomes `done` in one commit. It may go only in a
+  later one: T0 never removes an `intent`, even when it settles in the same commit. The end's next
+  release, or its close (T0″), removes it; a release read in the settling commit must not.
+- A repeated call for such a key starts nothing and records nothing new.
+- T0″ lands with it or after it, never before.
+
 ##### Decisions this needs from the user
 
-1. **Request identity (SEL-02).** Proposed: `RequestId = (session identity, seq)` is canonical,
-   with `seq` allocated per session. A free-form `key` becomes metadata only. Unsequenced requests
-   are refused in production. This matches Formal's `RetireBound` over ordered keys. It changes the
-   User API.
-2. **Merges.** Merging and tagging Formal 0.1.2, and merging Engine `feature/v0.1.2` into
+1. **Request identity (SEL-02).** The identity is approved. Open: its construction,
+   `request-identity.md` revision 2 (lanes, User API §4), and the SEL-01 rules above.
+2. **`ResultsGrounded` (Formal).** It keeps every recorded task result forever, which contradicts
+   I0's retirement. Proposed: before 0.1.2 is tagged, allow a result to be removed with its retired
+   key. The model is frozen, so this needs the user's word.
+3. **Merges.** Merging and tagging Formal 0.1.2, and merging Engine `feature/v0.1.2` into
    `develop`: the standing rule is no PR, release or tag without asking.
-3. **Formal access.** Formal stays read-only for me unless the user says otherwise. The G0 items
+4. **Formal access.** Formal stays read-only for me unless the user says otherwise. The G0 items
    F-02 and F-05 need work in that repository.
-4. **Targets.** The proposed performance bar, RPO and RTO, and asking before the 72 h soak.
+5. **Targets.** The proposed performance bar, RPO and RTO, and asking before the 72 h soak.
 
 ## 4. Phase I completion gate
 
