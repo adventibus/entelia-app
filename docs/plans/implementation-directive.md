@@ -471,6 +471,23 @@ responsibilities faster.
 6. **Phase 6, G7.** Release candidate: long runs, full fault injection, reproducible install,
    final acceptance.
 
+##### Phase 1 record (2026-12-16)
+
+On 2026-12-16 the user approved `(SessionIdentity, Sequence)` as the identity, under six
+conditions:
+1. every semantics defined explicitly;
+2. unsequenced requests refused at the gateway and at `U`;
+3. every `key` use audited;
+4. `uncertain` treated as an unresolved intent;
+5. independent failing tests for the implementations and for the checkers;
+6. acknowledgement grounding and readmission covered.
+
+Done in entelia-sel `c8377f4`:
+- **F-03:** `docs/plans/contract-table.md`, pinned to `306f678`.
+- **Failing tests:** `tests/test_contract_regressions.py` has 14 defect tests, `xfail` strict,
+  that fail with `--runxfail`, and 7 guards.
+- **Construction:** `docs/spec/proposals/request-identity.md`, for review before Phase 2.
+
 ##### Decisions this needs from the user
 
 1. **Request identity (SEL-02).** Proposed: `RequestId = (session identity, seq)` is canonical,
