@@ -16,12 +16,15 @@ spec:
       annotations: {checksum/config: {{ toYaml $.Values.deployment | sha256sum }}}
     spec:
       {{- include "entelia.pod" $ | nindent 6 }}
+      {{- if and $files $.Values.sandboxUnconfined }}
+      hostUsers: false  # the pod's own user namespace: Kubernetes unmasks /proc (for bwrap) only there
+      {{- end }}
       containers:
         - name: worker
           {{- include "entelia.image" $ | nindent 10 }}
           args: [serve-worker, {{ $pool }}]
           {{- if and $files $.Values.sandboxUnconfined }}
-          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}, seccompProfile: {type: Unconfined}, appArmorProfile: {type: Unconfined}, procMount: Default}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}, seccompProfile: {type: Unconfined}, appArmorProfile: {type: Unconfined}, procMount: Unmasked}
           {{- else }}
           securityContext: {{ include "entelia.container" $ }}
           {{- end }}

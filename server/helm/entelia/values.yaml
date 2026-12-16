@@ -15,7 +15,9 @@ existingSecret: ""  # the operator's secrets, one key each, named by `secret:` a
 # render without the cluster, make the Secret yourself: server/README.md).
 existingKeys: ""
 
-sandboxUnconfined: false  # the tools pod without seccomp and AppArmor profiles, for bwrap
+# For `sandbox: bwrap`: the tools pod without seccomp and AppArmor profiles and with its own /proc, in a
+# user namespace of its own (Kubernetes 1.33 or later, or the UserNamespacesSupport feature)
+sandboxUnconfined: false
 persistence:
   engine: {size: 20Gi, storageClass: ""}  # the journal
   data: {size: 20Gi, storageClass: ""}    # the users' files (unused with S3 storage)
