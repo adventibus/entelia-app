@@ -84,7 +84,7 @@ phases over eight gates:
 | F.7 phase | Gates | Content | State |
 |---|---|---|---|
 | 1 | G0 | contract table; failing tests for SEL-01, SEL-02 | **done** |
-| 2 | G1, G2 | Engine hardening (E-01…E-09), conformance (C-01…C-06) | **in progress** (E-01, E-02, E-09 merged) |
+| 2 | G1, G2 | Engine hardening (E-01…E-09), conformance (C-01…C-06) | **in progress**: E-01, E-02, E-09 merged; G1 branch (`a3e1d8c`, `83d2372`, `e0b593a`): ENG-03 and E-08 pass, under review before merge |
 | 3 | G3 | SEL-01, SEL-02, SEL-03, SEL-04 fixes | SEL-01 fixed; SEL-02 construction approved (rev. 4) with R9 corrected (rev. 5); tests ready |
 | 4 | G4, G5 | shared-service reclamation, nine packages to criteria, real backends, longevity | open |
 | 5 | G6 | security, Console and observability, backup and DR | open |
