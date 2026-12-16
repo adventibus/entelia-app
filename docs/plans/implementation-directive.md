@@ -346,6 +346,143 @@ Review points carried with it:
 - **Executor lifetime** (SEL16 one-shot patterns) is a lever without a Formal change; weigh it
   before record deletion.
 
+#### F.7 Production v0.1 gates (directive of 2026-12-16)
+
+The review of 2026-12-16 sets the acceptance criteria for the first production release,
+**Entelia Production v0.1**. Its scope is a single-host server: Formal 0.1.2, the Engine on SQLite,
+the Python SDK, the nine SEL packages, the Console (GUI, CLI or admin API) and a reproducible
+deployment. The App is optional. Later releases may add a distributed store, multi-node
+availability, the Desktop product, Kubernetes automation and further Formal theory.
+
+Several Engines over one SQLite file give safety and replacement. They are not multi-node
+availability, and the release must not claim that.
+
+F.7 sets the acceptance gates and the order of work. F.1–F.6 still apply. Every gate G0–G7 must
+pass. A safety failure cannot be outweighed by results elsewhere.
+
+**Absolute blockers.** A single occurrence of any of these stops the release:
+1. corrupted logical state;
+2. loss of committed data;
+3. loss of an unsettled external-call responsibility;
+4. re-registration of a retired request identity;
+5. a dangerous duplicate of an external effect;
+6. unauthorized access, or a bypassed approval;
+7. a restore or forget of the wrong generation;
+8. a sustained runtime resource leak;
+9. a deployment or recovery that cannot be reproduced;
+10. a confirmed mismatch between a required Formal contract and the implementation.
+
+##### Where things stand (checked 2026-12-16)
+
+**Formal 0.1.2.** Draft on `feature/distributed-realization`, at `306f678`. It is not merged into
+`develop` and not tagged. The SEL contracts now carry the changes F.6 asked for:
+- **T0′ (key release):** a `done` result may be removed once its key is released. An `intent` is
+  never removed. A released key takes no new entry (SEL-3 item 6).
+- **T0″ (closed ends):** settled results may be removed once the end's channel is closed. A
+  closed end takes no new entry (item 7). This uses `ClosesChannel` with `close_realized_actual`.
+- **I0′ (retirement):** a key is retired only by the principal's acknowledgement. A retired key is
+  never dispatched (`retired_never_dispatched`).
+- **Release and retire bounds:** `releaseBound_monotone` and `retireBound_monotone`.
+- **New theory:** D13 (forget, horizon, base) and D14–D15 (commutation, locality, distributed
+  segments).
+
+The release notes report: `lake build` (206 jobs), 979 axiom reports showing only `propext` and
+`Quot.sound`, and `leanchecker` exit 0. I have not run these myself. Known limit: a released key's
+unsettled `intent` is kept, and reclaiming it would need a contract that is not in 0.1.2.
+
+**Engine 0.1.2.** Draft on `feature/v0.1.2`, at `8dbfe0f`. It includes `feature/bounded-history`.
+- forget as a horizon, against D13, D-R5 and D-R6;
+- `beyond_retention`, output acknowledgement, and SQLite schema 5 with an upgrade;
+- group commit;
+- several Engines over one store;
+- a forget replays its base from the verified history before it deletes, and restore and
+  `state_at` check the base digest;
+- an indeterminate commit is decided across instances;
+- fault and kill tests across instances.
+
+Measured (`docs/plans/v0.1.2-measurements.md`, one run each, in activations/s):
+
+| Workers | Engines | Throughput |
+|---|---|---|
+| 1 | 1 | 304 |
+| 4 | 1 | 953 |
+| 16 | 1 | 1 890 |
+| 16 | 3 | 1 096 |
+
+There is no horizon guard; `journal-retention-proposal.md` §11 explains why. Forget runs only on
+request.
+
+**Confirmed open defects:**
+- **SEL-01, Tool (T0 violation; release blocker).** `take_release`
+  (`std/src/entelia_std/tool.py` ~152–163) moves `intent` and `uncertain` entries to ABSENT. The
+  checker `tool_records` (`conformance/.../checks.py` ~138) allows any entry below `low` to be
+  removed. Both read T0 the same wrong way, which is the case C-05 must catch. T0″ for closed ends
+  is not implemented in SEL.
+- **SEL-02, Session I0 (identity split; release blocker).** `user.py` deduplicates by `key` but
+  retires by the `seq` watermark. Requests without a `seq` are never retired, so they grow without
+  limit. A released `key` sent again without a `seq`, or with `seq ≥ low`, makes a new entry. That
+  violates "a retired key takes no new entry".
+- **E-01, forget generation (P0).** `forget(before)` has no `expected_generation`.
+- **E-08, performance regression (P1).** The figures are single runs. No automated five-run median
+  exists yet.
+
+##### Gate list, mapped to the work
+
+| Gate | Required | Status |
+|---|---|---|
+| G0 Formal | F-01 merge and tag 0.1.2 (a release, so the user decides); F-02 audit that detects missing theorems; F-03 production contract table (contract → Lean name → component → code → test, with allowed and forbidden transitions); F-04 external hypotheses and guarantees; F-05 execution vectors | draft; T0′, T0″ and I0′ are in |
+| G1 Engine and store | E-01 forget with `expected_generation`, checked in the forget transaction; E-02 tampered-checkpoint and wrong-base tests; E-03 a crash at every store point; E-04 horizon, restore and right consistency; E-05 corruption detection and safe stop, including disk full and write failure; E-06 schema versioning (5 exists); E-07 revoke and reassignment; E-08 automated performance check | most built in 0.1.2; E-01 and E-08 open |
+| G2 Conformance | C-01 vectors from Formal, ≥100 000; C-02 Engine against the oracle on them; C-03 SDK capability, observation and execution contracts; C-04 checkers with independent expectations; C-05 mutation tests, every required mutation caught; C-06 failures reproducible from seed and history | the oracle and differential driver exist; C-01 and C-05 open |
+| G3 SEL correctness | SEL-01 T0 and T0″; SEL-02 I0 identity; SEL-03 Interaction responses in the request lifecycle (raised to P0); SEL-04 external-effect classes and recovery | blockers confirmed |
+| G4 SEL services | per-package criteria for the nine packages; Agent faults (7.1); real backends (model, MinIO, OIDC, OpenBao, sandbox, a controllable MCP server); unverified backends marked experimental; Golden Scenario ×100 under normal conditions and ×100 under faults | partly covered by E and F.4 |
+| G5 Longevity | L-01…L-10 (§8 of the review); 10 000 turns; 10 000 sessions; 1 M records; 32 concurrent sessions; 72 h; 1 000 Worker kills; 100 Engine kills; 1 000 forget/restore races; resource stabilization | F.6; earlier runs were small |
+| G6 Security and operations | S-01…S-08; Console and observability (unsettled intents, pending approvals, horizon, reclamation); backup and DR (RPO ≤ 15 min, RTO ≤ 60 min, Engine back within 60 s) | partly covered by E |
+| G7 Release | R-01…R-08; a production manifest that pins component commits, package hashes, image digests, schema and config versions; clean install, upgrade and rollback | not started |
+
+Engine performance bar (G1), on the same machine and workload, as the median of five runs. Each
+minimum is 90 % of the measured figure.
+
+| Workers | Engines | Measured | Minimum |
+|---|---|---|---|
+| 1 | 1 | 304 | 273 |
+| 4 | 1 | 953 | 857 |
+| 16 | 1 | 1 890 | 1 701 |
+| 16 | 3 | 1 096 | 986 |
+
+Also required: p95 latency regression at most 20 %, and no safety violation during the runs. The
+measurement doc records 853 activations/s for 16 Workers through 3 Engines after the hardening.
+That is under the 986 bar, so the five-run median decides.
+
+##### Order of work
+
+T0 and I0 come before any reclamation: garbage collection on a wrong contract removes live
+responsibilities faster.
+1. **Phase 1, G0.** Contract table F-03. Regression tests for SEL-01 and SEL-02 that fail today.
+2. **Phase 2, G1 and G2.** E-01 forget generation; E-02, E-03 and E-05 tests; E-08 harness;
+   vectors and mutation tests (C-01, C-05).
+3. **Phase 3, G3.**
+   - SEL-01: keep `intent` and `uncertain`, add T0″, fix the checker independently.
+   - SEL-02: one request identity.
+   - SEL-03: Interaction responses in the request lifecycle.
+   - SEL-04: effect classes, a stable external call ID, and an operator procedure for `uncertain`.
+4. **Phase 4, G4 and G5.** Shared-service reclamation (F.6), the nine packages, real backends,
+   the longevity runs.
+5. **Phase 5, G6.** Security, Console and observability, backup and DR, deployment automation.
+6. **Phase 6, G7.** Release candidate: long runs, full fault injection, reproducible install,
+   final acceptance.
+
+##### Decisions this needs from the user
+
+1. **Request identity (SEL-02).** Proposed: `RequestId = (session identity, seq)` is canonical,
+   with `seq` allocated per session. A free-form `key` becomes metadata only. Unsequenced requests
+   are refused in production. This matches Formal's `RetireBound` over ordered keys. It changes the
+   User API.
+2. **Merges.** Merging and tagging Formal 0.1.2, and merging Engine `feature/v0.1.2` into
+   `develop`: the standing rule is no PR, release or tag without asking.
+3. **Formal access.** Formal stays read-only for me unless the user says otherwise. The G0 items
+   F-02 and F-05 need work in that repository.
+4. **Targets.** The proposed performance bar, RPO and RTO, and asking before the 72 h soak.
+
 ## 4. Phase I completion gate
 
 Phase I is complete only when: every required SEL completion criterion has been satisfied within
