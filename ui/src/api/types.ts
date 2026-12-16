@@ -105,7 +105,29 @@ export interface LocalStatus {
 export interface AgentAnswer {
   text?: string;
   truncated?: { chars: number; kept: number };
-  uncertain?: { tool: string; req: Record<string, unknown> }[];
+}
+
+/** An action outside whose answer was lost. `resolvable` is false once its conversation has ended. */
+export interface UncertainEffect {
+  call_id: string;
+  conversation: string | null;
+  tool: string;
+  req: Record<string, unknown> | null;
+  resolvable: boolean;
+}
+
+/** After a restore: what the history that was taken back had done outside. */
+export interface AbandonedEffect {
+  call_id: string;
+  op: string;
+  intent: "rolled_back" | "unknown";
+  effect: "finished" | "failed" | "running" | "unknown" | "none";
+}
+
+export interface Effects {
+  unresolved: UncertainEffect[];
+  /** null: this server cannot tell. */
+  effects_abandoned: AbandonedEffect[] | null;
 }
 
 /** Tool calls of an assistant event. */
@@ -120,7 +142,9 @@ export type TranscriptEvent =
   | { seq: number; kind: "user"; text: string }
   | { seq: number; kind: "assistant"; text: string; calls: ToolCall[] }
   | { seq: number; kind: "result"; cid: string; content: unknown }
-  | { seq: number; kind: "answer"; text: string };
+  | { seq: number; kind: "answer"; text: string }
+  /** A person's word on an uncertain action (`resolves` its call): archived as a user's, but no message. */
+  | { seq: number; kind: "resolution"; resolves: string; text: string };
 
 export function outcome(out: unknown): "ok" | "refused" | "uncertain" | "other" {
   if (typeof out !== "object" || out === null) return "other";

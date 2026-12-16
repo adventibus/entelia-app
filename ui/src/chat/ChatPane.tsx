@@ -8,12 +8,12 @@ import { Confirm } from "../components/Confirm";
 import { Markdown } from "../components/Markdown";
 import { Menu } from "../components/Menu";
 import { PopUpButton } from "../components/PopUpButton";
+import { EffectCard } from "../interaction/EffectCard";
 import { PromptCard } from "../interaction/PromptCard";
-import { printExact } from "../lib/exact";
 import { callOf } from "../lib/prompts";
 import { formatRoute, go } from "../lib/route";
 import type { Segment } from "../lib/stream-text";
-import { command, endNote } from "../lib/tools";
+import { endNote } from "../lib/tools";
 import { Page } from "../shell/Page";
 import { core } from "../store/core";
 import { open, unanswered, useApp, working, type Conversation, type Send, type State } from "../store/state";
@@ -54,21 +54,21 @@ function Given({ out }: { out: Outcome | undefined }) {
   );
 }
 
-function Uncertain({ out }: { out: Outcome | undefined }) {
-  const list = out && "ok" in out ? ((out.ok as AgentAnswer | null)?.uncertain ?? []) : [];
-  if (!list.length) return null;
+const STATEMENT = /^\[Statement by (.+?) about the uncertain call .*: (it happened|it did not happen)(, and can no longer happen)?\.\]$/;
+
+/** A person's word on an uncertain action, as the transcript has it (entelia_agent.harness.resolution_note). */
+function Told({ text }: { text: string }) {
+  const me = useApp((s) => s.me?.principal);
+  const [first = "", ...rest] = text.split("\n");
+  const m = STATEMENT.exec(first);
+  if (!m) return <p className="note selectable">{text}</p>;
+  const said = rest.slice(0, -1).join("\n").replace(/^Evidence: /, "Looked at: ");
   return (
-    <div className="unsure-box" role="note">
+    <div className="note selectable">
       <p>
-        {list.length === 1 ? "One action" : `${list.length} actions`} in this answer may or may not have happened. It was not repeated. Look before you ask for it again.
+        {m[1] === me ? "You" : m[1]} said of the uncertain action: {m[2]}. It was not repeated.
       </p>
-      <ul className="selectable">
-        {list.map((u, i) => (
-          <li key={i} className="mono">
-            {u.tool}: {u.req.argv ? command(u.req.argv) : String(u.req.path ?? u.req.tool ?? printExact(u.req))}
-          </li>
-        ))}
-      </ul>
+      {said && <p className="told">{said}</p>}
     </div>
   );
 }
@@ -121,7 +121,6 @@ function OnItsWay({ c, s, queued }: { c: Conversation; s: Send; queued: boolean 
         </div>
       )}
       {s.state === "answered" && <Given out={s.result} />}
-      {s.state === "answered" && <Uncertain out={s.result} />}
     </div>
   );
 }
@@ -161,6 +160,8 @@ const Turn = memo(function Turn({ id, events, send, waitingFor }: { id: string; 
             );
           case "answer":
             return <Answer key={e.seq} text={e.text} />;
+          case "resolution":
+            return <Told key={e.seq} text={e.text} />;
           default:
             return null;
         }
@@ -177,7 +178,6 @@ const Turn = memo(function Turn({ id, events, send, waitingFor }: { id: string; 
           </Button>
         </div>
       )}
-      <Uncertain out={send?.result} />
     </div>
   );
 });
@@ -289,6 +289,7 @@ export function ChatPane({ id }: { id: string }) {
   const canSend = open(state, c);
   const turns = turnsOf(c.events);
   const mine = state.prompts.filter((p) => p.status === "pending" && p.session === c.session && c.id !== null && p.conversation === c.id);
+  const effects = state.effects.filter((e) => e.session === c.session && c.id !== null && e.conversation === c.id);
   const waitingFor = mine.map((p) => callOf(c.events, p)).join(" ");
   const unplacedSends = c.sends.filter((s) => s.seq === undefined);
   const inTurn = unanswered(c);
@@ -354,7 +355,9 @@ export function ChatPane({ id }: { id: string }) {
         <div className="column chat">
           {c.load === "loading" && c.events.length === 0 && (
             <p className="empty" role="status">
-              Reading the conversation{c.progress ? ` (${c.progress.done} of ${c.progress.total})` : ""}…
+              {state.local?.state === "error"
+                ? "This conversation can be read once the trouble above is repaired."
+                : `Reading the conversation${c.progress ? ` (${c.progress.done} of ${c.progress.total})` : ""}…`}
             </p>
           )}
           {c.load === "error" && (
@@ -390,6 +393,9 @@ export function ChatPane({ id }: { id: string }) {
             </div>
           )}
           {busy && mine.length === 0 && !state.modelError && (c.stopping || segments.length === 0) && <p className="working" role="status">{c.stopping ? "Stopping…" : "Working"}</p>}
+          {effects.map((e) => (
+            <EffectCard key={e.call_id} e={e} />
+          ))}
           {mine.map((p) => (
             <PromptCard key={p.prompt} p={p} />
           ))}

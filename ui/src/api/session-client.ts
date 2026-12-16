@@ -23,7 +23,7 @@ const ROOM_WAIT_MS = 500;
 const ROOM_SETTLE_MS = 5_000;
 
 /** The requests a control lane takes (R9). */
-const CONTROL = ["respond", "stop", "close", "end"];
+const CONTROL = ["respond", "stop", "close", "end", "resolve"];
 
 export type Group = "chat" | "files" | "control";
 
@@ -323,6 +323,9 @@ export class SessionClient {
       if (body.op === "respond") {
         const { prompt, op: _op, ...rest } = value as typeof value & { prompt: string };
         a = await this.call("POST", `/prompts/${encodeURIComponent(prompt)}`, rest);
+      } else if (body.op === "resolve") {
+        const { call_id, op: _op, ...rest } = value as typeof value & { call_id: string };
+        a = await this.call("POST", `/effects/${encodeURIComponent(call_id)}`, rest);
       } else a = await this.call("POST", "/requests", value);
     } catch (e) {
       if (e instanceof Unreachable) return { kind: "unconfirmed" };

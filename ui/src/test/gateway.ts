@@ -2,7 +2,7 @@
 // generation fencing, release, files, prompts, conversations archived as the Agent archives them.
 // Written from entelia_session/gateway.py, user.py and lanes.py; the real ones are used end to end.
 import { createHash } from "node:crypto";
-import type { LaneKind, Outcome, Prompt } from "../api/types";
+import type { AbandonedEffect, LaneKind, Outcome, Prompt, UncertainEffect } from "../api/types";
 
 interface Entry {
   op: string;
@@ -25,7 +25,7 @@ interface LaneState {
   open: boolean;
 }
 
-const kindOf = (op: string): LaneKind => (["respond", "stop", "close", "end"].includes(op) ? "control" : "work");
+const kindOf = (op: string): LaneKind => (["respond", "stop", "close", "end", "resolve"].includes(op) ? "control" : "work");
 const canonical = (v: unknown): string =>
   Array.isArray(v) ? `[${v.map(canonical).join(", ")}]` : v && typeof v === "object" ? `{${Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => `${JSON.stringify(k)}: ${canonical(x)}`).join(", ")}}` : JSON.stringify(v);
 
@@ -33,6 +33,8 @@ export class FakeSession {
   lanes: Record<string, LaneState> = {};
   requests: Record<string, Entry> = {};
   prompts: ({ prompt: string; question: string; status: string } & Partial<Prompt>)[] = [];
+  effects: UncertainEffect[] = [];
+  abandoned: AbandonedEffect[] | null = null;
   /** Numbers refused for want of room after a 202. */
   full = new Set<number>();
   nextSeq = 0;
@@ -46,6 +48,11 @@ export class FakeGateway {
   generation = 1;
   /** What a response finds instead of being dispatched, though the question still reads pending. */
   late: unknown;
+  /** Why the Agent does not accept a person's word on an uncertain action; null: it accepts it. "held": its
+   * record cannot be used, and the answer is not given yet. */
+  check: (body: Record<string, unknown>) => string | null = () => null;
+  /** Who asks may settle uncertain actions. */
+  mayResolve = true;
   journal = 10;
   laneSize = 1024;
   maxWorkLanes = 16;
@@ -86,7 +93,7 @@ export class FakeGateway {
   };
 
   posts(op?: string): Record<string, unknown>[] {
-    return this.log.filter((l) => l.method === "POST" && /\/(requests|prompts\/[^/]+)$/.test(l.path) && (op === undefined || l.body.op === op || (op === "respond" && l.path.includes("/prompts/")))).map((l) => l.body);
+    return this.log.filter((l) => l.method === "POST" && /\/(requests|(prompts|effects)\/[^/]+)$/.test(l.path) && (op === undefined || l.body.op === op || (op === "respond" && l.path.includes("/prompts/")) || (op === "resolve" && l.path.includes("/effects/")))).map((l) => l.body);
   }
 
   session(id = "session0"): FakeSession {
@@ -163,6 +170,7 @@ export class FakeGateway {
     if (!s) return [404, { error: "unknown_session" }];
     if (rest.length === 0) return [200, { ready: !s.ending, ended: s.ending, ...meta }];
     if (rest[0] === "prompts" && method === "GET") return [200, { prompts: s.prompts.map((p) => ({ kind: "question", conversation: null, ...p })), ...meta }];
+    if (rest[0] === "effects" && method === "GET") return this.mayResolve ? [200, { unresolved: s.effects, effects_abandoned: s.abandoned, ...meta }] : [403, { error: "forbidden" }];
     if (rest[0] === "lanes" && rest.length === 1) return [200, { next_seq: s.nextSeq, lanes: Object.entries(s.lanes).map(([id, l]) => this.laneView(s, id, l)), ...meta }];
     if (rest[0] === "lanes" && method === "GET") return [200, { ...this.status(s, rest[1]!, Number(rest[3])), ...meta }];
     if (body.generation !== this.generation) return [409, { error: "generation_changed", generation: this.generation }];
@@ -174,6 +182,7 @@ export class FakeGateway {
       return [202, { lane: rest[1] }];
     }
     if (body.op === "release") return this.release(s, body);
+    if (rest[0] === "effects") return this.take(s, sid, principal, { ...body, op: "resolve", call_id: decodeURIComponent(rest[1]!) });
     return this.take(s, sid, principal, rest[0] === "prompts" ? { ...body, op: "respond", prompt: decodeURIComponent(rest[1]!) } : body);
   }
 
@@ -262,6 +271,17 @@ export class FakeGateway {
       } else {
         r.status = "accepted";
         r.observation = p.status === "withdrawn" ? { status: "withdrawn" } : { status: "already_resolved", resolution: { answer: p.answer, by: p.by } };
+      }
+    } else if (op === "resolve") {
+      const e = s.effects.find((x) => x.call_id === body.call_id);
+      const why = e ? this.check(body) : "unknown_effect";
+      if (why === "held") r.status = "dispatched";
+      else if (why) r.out = { refused: why };
+      else {
+        s.effects = s.effects.filter((x) => x !== e);
+        const said = body.disposition === "happened" ? "it happened" : "it did not happen, and can no longer happen";
+        this.archive(sid, e!.conversation!, { kind: "user", resolves: e!.call_id, text: `[Statement by ${principal} about the uncertain call {"tool": "${e!.tool}"}: ${said}.]${body.evidence ? `\nEvidence: ${body.evidence as string}` : ""}\nIt is not repeated automatically. A new call is yours to decide.` });
+        r.out = { ok: { resolution: { call_id: body.call_id, disposition: body.disposition } } };
       }
     } else if (!conv || !s.conversations[conv]) r.out = { refused: "unknown_conversation" };
     else if (!s.conversations[conv].open) r.out = { refused: "closed" };

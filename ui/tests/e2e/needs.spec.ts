@@ -151,7 +151,7 @@ test("uses a tool server after asking, and says when a call may or may not have 
   await begin(page, "vanish");
   await page.getByRole("button", { name: "Allow once" }).click();
   await expect(log(page).getByRole("button", { name: /Used vanish/ })).toContainText("may or may not have happened", { timeout: 40_000 });
-  await expect(log(page).getByRole("note")).toContainText("It was not repeated");
+  await expect(log(page).getByRole("region", { name: "This may or may not have happened" })).toContainText("use vanish (echo)");
 });
 
 test("an answer that comes second is not used, and the first is shown", async ({ page, context }) => {

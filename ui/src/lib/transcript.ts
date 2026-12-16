@@ -24,7 +24,8 @@ export async function link(name: string, text: string): Promise<Link | null> {
   const m = NAME.exec(name);
   if (!m || (await digest(text)) !== m[2]) return null;
   const { prev, ...event } = parseExact(text) as TranscriptEvent & { prev: string };
-  return { digest: m[2]!, prev, event: event as TranscriptEvent };
+  const told = "resolves" in event ? ({ ...event, kind: "resolution" } as unknown as TranscriptEvent) : (event as TranscriptEvent);
+  return { digest: m[2]!, prev, event: told };
 }
 
 /** The chains' last events, latest first. One, unless a restore left an abandoned continuation: then

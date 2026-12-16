@@ -308,6 +308,11 @@
   color: var(--ink-subtle);
   font: var(--text-body);
 }
+.told {
+  margin-top: var(--space-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .unsaved {
   padding-left: var(--space-3);
   border-left: 2px dashed var(--line-strong);
@@ -569,6 +574,9 @@ a.btn:hover {
 }
 .prompt-state {
   color: var(--ink-muted);
+}
+.prompt-state.prompt-bad {
+  color: var(--danger);
 }
 .needs-item + .needs-item {
   margin-top: var(--space-5);

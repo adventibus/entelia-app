@@ -12,20 +12,20 @@ export const host = (): Host => JSON.parse(process.env.UI_HOST!) as Host;
 export const hold = (on: boolean) => fetch(new URL(on ? "/hold" : "/go", host().model), { method: "POST" });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function api(method: string, path: string, body?: object): Promise<any> {
-  const r = await fetch(`${host().url}${path}`, { method, headers: { Authorization: `Bearer ${host().token}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+export async function api(method: string, path: string, body?: object, at: { url: string; token: string } = host()): Promise<any> {
+  const r = await fetch(`${at.url}${path}`, { method, headers: { Authorization: `Bearer ${at.token}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
   return r.json();
 }
 
 /** Each test comes with a browser of its own, as if from another device; the places that the ones
  * before it left in the session are closed, as their person would. */
-async function freeLanes(): Promise<void> {
-  for (const { session, ended } of (await api("GET", "/v1/sessions")).sessions ?? []) {
+export async function freeLanes(at?: { url: string; token: string }): Promise<void> {
+  for (const { session, ended } of (await api("GET", "/v1/sessions", undefined, at)).sessions ?? []) {
     if (ended) continue;
-    const { lanes, generation } = await api("GET", `/v1/sessions/${session}/lanes`);
+    const { lanes, generation } = await api("GET", `/v1/sessions/${session}/lanes`, undefined, at);
     for (const l of lanes ?? []) {
-      if (l.open) await api("POST", `/v1/sessions/${session}/lanes/${l.lane}/close`, { generation });
-      await api("POST", `/v1/sessions/${session}/requests`, { op: "release", lane: l.lane, below: l.to, generation });
+      if (l.open) await api("POST", `/v1/sessions/${session}/lanes/${l.lane}/close`, { generation }, at);
+      await api("POST", `/v1/sessions/${session}/requests`, { op: "release", lane: l.lane, below: l.to, generation }, at);
     }
   }
 }

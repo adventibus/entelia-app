@@ -9,32 +9,15 @@ import { draft } from "../lib/drafts";
 import { printExact } from "../lib/exact";
 import { readPrompt, type Ask } from "../lib/prompts";
 import { formatRoute } from "../lib/route";
-import { command, imperative, permission, plain } from "../lib/tools";
+import { imperative, permission, plain } from "../lib/tools";
 import { core } from "../store/core";
 import { useApp, type PromptAction, type SessionPrompt } from "../store/state";
-
-const shown = (v: unknown): string => plain(typeof v === "string" ? v : printExact(v, 2));
+import { ActionInput } from "./ActionInput";
 
 function ToolInput({ ask, p }: { ask: Extract<Ask, { kind: "approve" }>; p: SessionPrompt }) {
-  const fields = typeof ask.input === "object" && ask.input !== null && !Array.isArray(ask.input) ? { ...(ask.input as Record<string, unknown>) } : null;
-  let main = fields ? "" : shown(ask.input);
-  // the command or the path first; the others by their names
-  if (fields && Array.isArray(fields.argv) && fields.argv.length) {
-    main = plain(command(fields.argv));
-    delete fields.argv;
-  } else if (fields && typeof fields.path === "string") {
-    main = plain(fields.path);
-    delete fields.path;
-  }
   return (
     <div className="prompt-input selectable">
-      {main && <pre tabIndex={0}>{main}</pre>}
-      {Object.entries(fields ?? {}).map(([k, v]) => (
-        <div key={k} className="prompt-field">
-          <span className="meta">{k === "text" ? "Content" : plain(k)}</span>
-          <pre tabIndex={0}>{shown(v)}</pre>
-        </div>
-      ))}
+      <ActionInput input={ask.input} />
       {ask.cut && (
         <div className="unsure-box" role="note">
           <p>You do not see all of it: a part was too long to show here and was left out.</p>

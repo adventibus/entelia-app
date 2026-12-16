@@ -23,6 +23,8 @@ A few rules the code keeps:
 - A request refused for want of room (`quota`) keeps its number: sending it again cannot count twice.
 - A file larger than one answer is read in parts, twice, as the API gives a file no version. It has no
   write in parts, so an upload is at most one request.
+- An action whose outcome is lost stays in view until the server takes the person's word on it. The app
+  never repeats it and never settles it by itself.
 
 **Run it.** `npm ci`, `npm run build`, then
 `python -m entelia_runtime local --home DIR --server BIN --definition FILE --ui ui/dist` prints the

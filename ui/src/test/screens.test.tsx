@@ -149,7 +149,6 @@ describe("a conversation", () => {
     await enter();
     await say("deploy it");
     await screen.findByText("may or may not have happened", {}, slow);
-    expect(screen.getByRole("note").textContent).toMatch(/One action in this answer may or may not have happened\. It was not repeated/);
   });
 
   it.each([

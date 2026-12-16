@@ -8,7 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = process.env.ENTELIA_ROOT ?? join(homedir(), "workspace/entelia");
-const sel = process.env.ENTELIA_SEL ?? join(root, "entelia-sel-numbers");
+const sel = process.env.ENTELIA_SEL ?? join(root, "entelia-sel-integration");
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export const cache = process.env.UI_CACHE ?? join(homedir(), ".cache/entelia-ui");
 export const bundle = here("../../dist");

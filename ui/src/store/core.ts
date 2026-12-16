@@ -6,14 +6,15 @@ import { OidcAuth, OidcError } from "../api/oidc";
 import { ControlElsewhere, randomId, Refused, SessionClient, sleep, type Body, type Posted, type Sent, type Settled } from "../api/session-client";
 import { claimSlot, forgetSlots, leaveSlots } from "../api/slots";
 import { follow } from "../api/stream";
-import type { Me, Outcome, Prompt, SessionInfo, LocalStatus, LaneView } from "../api/types";
+import type { Effects, Me, Outcome, Prompt, SessionInfo, LocalStatus, LaneView } from "../api/types";
 import { draft } from "../lib/drafts";
+import { effectRefusal } from "../lib/effects";
 import { limiter } from "../lib/limit";
 import { asText, fromBase64, PART } from "../lib/files";
 import { received } from "../lib/stream-text";
 import { chain, isTranscriptFile, link, tips, title, type Link } from "../lib/transcript";
 import { errorOf, type LocalSettings } from "../settings/local";
-import { initial, open, unanswered, useApp, working, type Conversation, type Send, type State } from "./state";
+import { initial, open, unanswered, useApp, working, type Conversation, type Resolving, type Send, type SessionEffect, type State } from "./state";
 import { message, outcomeError, refusal, unkept } from "./words";
 
 const set = useApp.setState;
@@ -41,6 +42,8 @@ const blank = (key: string, session: string, id: string | null): Conversation =>
 });
 
 /** From here a file's content counts as large (bytes, as sent). */
+/** After this long an answer is waiting for something, and that is said. */
+const SLOW = 6_000;
 const LARGE = 64 * 1024;
 const READS = new Set(["read", "list", "stat"]);
 
@@ -58,6 +61,9 @@ export class Core {
   private readonly titling = new Set<string>();
   private readonly files = limiter(6);
   private readonly large = limiter(1);
+  private readonly resolved = new Set<string>();
+  private restarting = false;
+  private starting = 0;
   private generation: number | null = null;
   private making: Promise<string> | null = null;
   private listing: Promise<void> | null = null;
@@ -142,6 +148,7 @@ export class Core {
     for (const m of [this.clients, this.watched, this.links, this.refreshing, this.listedDirs]) m.clear();
     for (const s of [this.again, this.pollers, this.titling]) s.clear();
     this.generation = null;
+    this.resolved.clear();
     this.making = this.listing = this.wanted = null;
   }
 
@@ -155,9 +162,11 @@ export class Core {
     };
     this.http = http;
     try {
-      if (get().config?.settings && !(await this.localReady())) return;
+      const local = Boolean(get().config?.settings);
+      if (local && !(await this.localReady())) return;
       const me = await this.retrying(() => http.call<Me>("GET", "/v1/me"));
       set({ me: me.body, name: this.auth instanceof OidcAuth ? (this.auth.name ?? me.body.principal) : null, phase: { at: "ready" } });
+      if (local) void this.watchLocal().catch(() => {});
       await this.enterSession();
     } catch (e) {
       if (e instanceof SignedOut) {
@@ -192,9 +201,11 @@ export class Core {
     return a.status === 200 ? a.body : null;
   }
 
-  /** Follows the installation's start; false when it waits for the person (settings, or an error). */
+  /** Follows the installation's start; false when it waits for the person (settings). An error may be
+   * repaired from outside: it is followed on. */
   private async localReady(): Promise<boolean> {
     const signal = this.stopped.signal;
+    const mine = ++this.starting; // a start asked for anew takes over
     for (;;) {
       signal.throwIfAborted();
       let s: LocalStatus | null = null;
@@ -203,12 +214,48 @@ export class Core {
       } catch (e) {
         if (!(e instanceof Unreachable)) throw e;
       }
+      if (mine !== this.starting) return false;
       if (s) {
         if (s.state === "ready") return true;
-        set({ phase: { at: "local", status: s } });
-        if (s.state !== "starting") return false;
+        // a system that runs and has a trouble: what is there is shown, with the reason over it
+        if (s.state === "error" && (await this.hasSessions())) {
+          set({ local: s });
+          return true;
+        }
+        if (mine !== this.starting) return false;
+        const { phase } = get();
+        if (phase.at !== "local" || phase.status.state !== s.state || phase.status.error !== s.error) set({ phase: { at: "local", status: s } });
+        if (s.state === "settings") return false;
       }
       await sleep(700, signal);
+    }
+  }
+
+  private async hasSessions(): Promise<boolean> {
+    const a = await this.http!.call<{ sessions?: SessionInfo[] }>("GET", "/v1/sessions").catch((e) => {
+      if (e instanceof Unreachable) return null;
+      throw e;
+    });
+    return a?.status === 200 && Boolean(a.body.sessions?.length);
+  }
+
+  /** The installation after it was ready: a trouble is said as long as it lasts. */
+  private async watchLocal(): Promise<void> {
+    const signal = this.stopped.signal;
+    for (;;) {
+      await sleep(document.hidden ? 15_000 : get().local ? 1_500 : 4_000, signal);
+      if (get().signedOut || this.restarting) continue;
+      const s = await this.localStatus().catch(() => null);
+      if (!s || this.restarting || s.state === "starting") continue; // a part that comes back is said as that, if it lasts
+      const before = get().local;
+      if (s.state === "ready") {
+        if (!before) continue;
+        set({ local: null });
+        if (before.state === "error") {
+          void this.list(true);
+          for (const c of Object.values(get().conversations)) if (c.load !== "no") void this.refresh(c.key);
+        }
+      } else if (before?.state !== s.state || before.error !== s.error) set({ local: s });
     }
   }
 
@@ -234,12 +281,17 @@ export class Core {
   async followRestart(): Promise<void> {
     const signal = this.stopped.signal;
     set({ local: { state: "starting" } });
-    for (;;) {
-      await sleep(700, signal);
-      const s = await this.localStatus().catch(() => null);
-      if (!s) continue;
-      set({ local: s.state === "ready" ? null : s });
-      if (s.state !== "starting") return;
+    this.restarting = true;
+    try {
+      for (;;) {
+        await sleep(700, signal);
+        const s = await this.localStatus().catch(() => null);
+        if (!s) continue;
+        set({ local: s.state === "ready" ? null : s });
+        if (s.state !== "starting") return;
+      }
+    } finally {
+      this.restarting = false;
     }
   }
 
@@ -396,9 +448,26 @@ export class Core {
         if (e instanceof SignedOut) await this.signedInAgain(signal);
       }
       const busy = Object.values(get().conversations).some((c) => c.session === session && working(c));
+      await this.askEffects(session, signal).catch((e) => {
+        if (signal.aborted) throw e;
+      });
       await this.askModel(busy).catch(() => {});
       await sleep(busy ? 1_000 : document.hidden ? 15_000 : 4_000, signal);
     }
+  }
+
+  /** The session's uncertain actions. Who may not settle them is not shown them (403). */
+  private async askEffects(session: string, signal: AbortSignal): Promise<void> {
+    const a = await this.http!.call<Effects>("GET", `/v1/sessions/${session}/effects`, undefined, signal);
+    if (a.status !== 200 && a.status !== 403) return; // an outage says nothing about them
+    const mine = a.status === 200 ? a.body.unresolved.filter((e) => !this.resolved.has(e.call_id)).map((e) => ({ ...e, session })) : [];
+    const gone = a.status === 200 ? (a.body.effects_abandoned ?? []).map((e) => ({ ...e, session })) : [];
+    const before = get();
+    const of = <T extends { session: string }>(l: T[]) => l.filter((e) => e.session === session);
+    const known = new Set(of(before.effects).map((e) => e.call_id));
+    if (JSON.stringify([of(before.effects), of(before.abandoned)]) !== JSON.stringify([mine, gone]))
+      set((s) => ({ effects: [...s.effects.filter((e) => e.session !== session), ...mine], abandoned: [...s.abandoned.filter((e) => e.session !== session), ...gone] }));
+    for (const e of mine) if (e.conversation !== null && !known.has(e.call_id)) this.asked(session, e.conversation);
   }
 
   /** A question came from this conversation: it is listed, and what it has done until now is read. */
@@ -425,7 +494,8 @@ export class Core {
     const before = this.generation;
     this.generation = generation;
     if (before === null || generation === before) return;
-    set({ restored: true, live: {} });
+    set({ restored: true, live: {}, resolving: {} });
+    this.resolved.clear(); // what was settled since then is open again
     this.listedDirs.clear();
     void this.list(true);
     for (const c of Object.values(get().conversations)) if (c.load === "yes") void this.refresh(c.key);
@@ -439,6 +509,8 @@ export class Core {
     set((s) => ({
       sessions: s.sessions.filter((x) => x.session !== session),
       prompts: s.prompts.filter((p) => p.session !== session),
+      effects: s.effects.filter((e) => e.session !== session),
+      abandoned: s.abandoned.filter((e) => e.session !== session),
       session: s.session === session ? null : s.session,
     }));
   }
@@ -787,7 +859,7 @@ export class Core {
         return { ...s, seq: e!.seq, ...(told ? { state: "taken" as const } : {}) };
       });
       // a send is over once the transcript has its answer
-      sends = sends.filter((s) => s.seq === undefined || !(s.state === "answered" || s.state === "taken") || !events.some((e) => e.kind === "answer" && e.seq > s.seq!) || (s.state === "answered" && hasUncertain(s.result)));
+      sends = sends.filter((s) => s.seq === undefined || !(s.state === "answered" || s.state === "taken") || !events.some((e) => e.kind === "answer" && e.seq > s.seq!));
       return { events, complete, head, tips: tips(have.values()).map((t) => ({ digest: t.digest, seq: t.event.seq })), load: "yes", progress: null, error: null, sends, idleAt };
     });
     const first = events[0];
@@ -1068,6 +1140,48 @@ export class Core {
     }
   }
 
+  /** The person's word on an uncertain action. Refused, the action stays open and the reason is shown. */
+  async resolveEffect(e: SessionEffect, disposition: "happened" | "not_happened", evidence: string): Promise<void> {
+    const id = e.call_id;
+    const act = (a: Resolving | null) =>
+      set((s) => {
+        const { [id]: _, ...rest } = s.resolving;
+        return { resolving: a ? { ...rest, [id]: a } : rest };
+      });
+    act({ state: "sending" });
+    const refused = (code: string, max?: number) => act({ state: "refused", error: effectRefusal(code) ?? refusal(code, max) });
+    const label = randomId();
+    try {
+      const client = await this.client(e.session);
+      const body = { op: "resolve", call_id: id, disposition, ...(evidence ? { evidence } : {}) };
+      const posted = await this.controlled(e.session, () => this.resolveEffect(e, disposition, evidence), () => client.post(label, body));
+      if (posted.kind === "refused") {
+        if (posted.error === "quota") client.consumed(label); // an answer is given anew, not repeated
+        return refused(posted.error, posted.max);
+      }
+      const since = performance.now();
+      const out = await client.settled(label, this.stopped.signal, () => {
+        if (performance.now() - since > SLOW && get().resolving[id]?.state === "sending") act({ state: "slow" });
+      });
+      if (out.kind === "refused") {
+        if (out.error === "quota") client.consumed(label);
+        return refused(out.error, out.max);
+      }
+      if (out.kind !== "done") return act({ state: "unsure" });
+      client.consumed(label);
+      if ("refused" in out.result) return refused(String(out.result.refused));
+      if (!("ok" in out.result)) return act({ state: "unsure" });
+      this.resolved.add(id);
+      draft.set(`effect/${id}`, "");
+      act(null);
+      set((s) => ({ effects: s.effects.filter((x) => x.call_id !== id) }));
+      if (e.conversation !== null) void this.refresh(`${e.session}/${e.conversation}`); // it is told there
+    } catch (x) {
+      if (x instanceof ControlElsewhere) act(null); // the banner asks about that one
+      else if (!isAbort(x)) act({ state: "refused", error: message(x) });
+    }
+  }
+
   private promptOf(label: string): string {
     return Object.entries(get().actions).find(([, a]) => a.label === label)?.[0] ?? "";
   }
@@ -1075,6 +1189,5 @@ export class Core {
 
 const equal = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
-const hasUncertain = (out: Outcome | undefined): boolean => Boolean(out && "ok" in out && (out.ok as { uncertain?: unknown[] } | null)?.uncertain?.length);
 
 export const core = new Core();

@@ -1,6 +1,6 @@
 // What the screens show. Only core.ts writes it.
 import { create } from "zustand";
-import type { HostConfig, LocalStatus, Me, Outcome, Prompt, SessionInfo, TranscriptEvent } from "../api/types";
+import type { AbandonedEffect, HostConfig, LocalStatus, Me, Outcome, Prompt, SessionInfo, TranscriptEvent, UncertainEffect } from "../api/types";
 import type { Reach } from "../api/http";
 import type { Live } from "../lib/stream-text";
 
@@ -62,6 +62,14 @@ export interface PromptAction {
 }
 
 export type SessionPrompt = Prompt & { session: string };
+export type SessionEffect = UncertainEffect & { session: string };
+
+/** The person's word on an uncertain action, on its way; gone once it is recorded. `slow`: it waits for
+ * the record of actions, which cannot be used now. */
+export interface Resolving {
+  state: "sending" | "slow" | "refused" | "unsure";
+  error?: string | undefined;
+}
 
 export type Phase =
   | { at: "loading" }
@@ -94,6 +102,9 @@ export interface State {
   conversations: Record<string, Conversation>;
   prompts: SessionPrompt[];
   actions: Record<string, PromptAction>;
+  effects: SessionEffect[];
+  resolving: Record<string, Resolving>;
+  abandoned: (AbandonedEffect & { session: string })[];
   /** What is being written, by the conversation's key. */
   live: Record<string, Live>;
   /** This user's control lane is held by another device or tab. */
@@ -119,6 +130,9 @@ export const initial: State = {
   conversations: {},
   prompts: [],
   actions: {},
+  effects: [],
+  resolving: {},
+  abandoned: [],
   live: {},
   control: null,
   lanesFull: null,
@@ -135,6 +149,9 @@ export function working(c: Conversation): boolean {
   if (c.sends.some((s) => s.state === "sending" || s.state === "taken")) return true;
   return !c.closed && unanswered(c) && c.events.at(-1)!.seq !== c.idleAt;
 }
+
+/** What waits for the person: open questions, and uncertain actions that they can settle. */
+export const needing = (s: Pick<State, "prompts" | "effects">): number => s.prompts.filter((p) => p.status === "pending").length + s.effects.filter((e) => e.resolvable).length;
 
 export const sessionLive = (s: Pick<State, "sessions">, session: string): boolean => s.sessions.some((x) => x.session === session && !x.ended);
 

@@ -4,7 +4,7 @@ import { Button } from "../components/Button";
 import { Icon, type IconName } from "../components/Icon";
 import { formatRoute, go, useRoute, type Route } from "../lib/route";
 import { core } from "../store/core";
-import { byNewest, open, useApp, working, type Conversation } from "../store/state";
+import { byNewest, needing, open, useApp, working, type Conversation } from "../store/state";
 
 function NavLink({ to, icon, children, count }: { to: Route; icon: IconName; children: string; count?: number }) {
   const at = useRoute();
@@ -49,7 +49,7 @@ export function Sidebar() {
   const state = useApp();
   const route = useRoute();
   const pending = state.prompts.filter((p) => p.status === "pending");
-  const asking = new Set(pending.flatMap((p) => (p.conversation === null ? [] : [`${p.session}/${p.conversation}`])));
+  const asking = new Set([...pending, ...state.effects.filter((e) => e.resolvable)].flatMap((p) => (p.conversation === null ? [] : [`${p.session}/${p.conversation}`])));
   const list = Object.values(state.conversations).sort(byNewest);
   return (
     <div className="side">
@@ -67,7 +67,7 @@ export function Sidebar() {
         </Button>
       </div>
       <nav aria-label="Main" className="side-nav">
-        <NavLink to={{ pane: "needs" }} icon="needs" count={pending.length}>
+        <NavLink to={{ pane: "needs" }} icon="needs" count={needing(state)}>
           Needs you
         </NavLink>
         <NavLink to={{ pane: "files", path: "" }} icon="folder">
@@ -87,7 +87,7 @@ export function Sidebar() {
         ))}
         {!state.listed && !state.sessionError && (
           <p className="side-note" role="status">
-            {state.session ? "Reading your conversations…" : "Starting your session…"}
+            {state.local?.state === "error" ? "Your conversations are listed once the trouble is repaired." : state.session ? "Reading your conversations…" : "Starting your session…"}
           </p>
         )}
         {state.listed && list.length === 0 && !state.listError && <p className="side-note">None yet.</p>}
