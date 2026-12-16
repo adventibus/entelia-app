@@ -5,12 +5,21 @@ import { TextArea } from "../components/Field";
 import { ExternalLink } from "../components/Markdown";
 import { readPrompt, type Ask } from "../lib/prompts";
 import { command, imperative, permission } from "../lib/tools";
+import { callOf } from "../lib/asking";
+import type { ToolCall } from "../api/types";
 import { core } from "../store/core";
 import { useApp, type PromptAction, type SessionPrompt } from "../store/state";
 
-function ToolInput({ ask }: { ask: Extract<Ask, { kind: "approval" }> }) {
-  if (!ask.input) return <pre className="prompt-input selectable">{ask.raw}</pre>;
-  const { argv, path, ...rest } = ask.input as { argv?: unknown; path?: unknown };
+function ToolInput({ ask, call }: { ask: Extract<Ask, { kind: "approval" }>; call: ToolCall | null }) {
+  const input = ask.input ?? call?.input;
+  if (!input)
+    return (
+      <div className="prompt-input">
+        <pre className="selectable">{ask.raw}</pre>
+        <p className="unsure">This is only the beginning of it. Open its conversation to see all of it before you allow it.</p>
+      </div>
+    );
+  const { argv, path, ...rest } = input as { argv?: unknown; path?: unknown };
   const main = argv !== undefined ? command(argv) : typeof path === "string" ? path : "";
   const others = Object.entries(rest);
   return (
@@ -45,6 +54,8 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
   const action = useApp((s) => s.actions[p.prompt]);
   const [text, setText] = useState("");
   const id = useId();
+  // the question has a shortened input; the conversation has all of it
+  const call = useApp((s) => callOf(s, p));
   const ask = readPrompt(p.question);
   const answer = (a: string) => void core.respond(p.session, p.prompt, a);
   const busy = action !== undefined && ["sending", "taken", "done", "other", "unconfirmed", "unknown", "withdrawn"].includes(action.state);
@@ -61,7 +72,7 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
       <div id={`${id}-t`} className={title ? "prompt-title" : "prompt-question selectable"}>
         {title ?? (ask as { text: string }).text}
       </div>
-      {ask.kind === "approval" && <ToolInput ask={ask} />}
+      {ask.kind === "approval" && <ToolInput ask={ask} call={call} />}
       {ask.kind === "plan" && (
         <ol className="prompt-steps selectable">
           {ask.steps.map((s, i) => (

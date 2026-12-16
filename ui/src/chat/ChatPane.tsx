@@ -11,7 +11,7 @@ import { PopUpButton } from "../components/PopUpButton";
 import { PromptCard } from "../interaction/PromptCard";
 import { conversationOf } from "../lib/asking";
 import { asks } from "../lib/prompts";
-import { go } from "../lib/route";
+import { formatRoute, go } from "../lib/route";
 import type { Segment } from "../lib/stream-text";
 import { command, endNote } from "../lib/tools";
 import { Page } from "../shell/Page";
@@ -362,7 +362,15 @@ export function ChatPane({ id }: { id: string }) {
             </Fragment>
           ))}
           {live.next && unplacedSends.length === 0 && <NotSaved segments={segments} />}
-          {busy && mine.length === 0 && (c.stopping || segments.length === 0) && <p className="working" role="status">{c.stopping ? "Stopping…" : "Working"}</p>}
+          {busy && mine.length === 0 && state.modelError && (
+            <div className="unsure-box" role="alert">
+              <p>The model does not answer: {state.modelError}</p>
+              <p>
+                This conversation waits, and goes on by itself once the model answers. <a href={formatRoute({ pane: "settings" })}>Check the model in Settings</a>
+              </p>
+            </div>
+          )}
+          {busy && mine.length === 0 && !state.modelError && (c.stopping || segments.length === 0) && <p className="working" role="status">{c.stopping ? "Stopping…" : "Working"}</p>}
           {mine.map((p) => (
             <PromptCard key={p.prompt} p={p} />
           ))}

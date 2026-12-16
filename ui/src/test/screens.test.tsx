@@ -103,7 +103,7 @@ describe("the first run", () => {
     fireEvent.change(screen.getByLabelText("Key"), { target: { value: "sk-1" } });
     fireEvent.click(await button("Save and start"));
     await box();
-    expect(put).toEqual({ model: { driver: "openai-compatible", model: "gpt-oss:20b", endpoint: "http://127.0.0.1:11434/v1", api_key: "sk-1" } });
+    expect(put).toEqual({ model: { driver: "openai-compatible", model: "gpt-oss:20b", endpoint: "http://127.0.0.1:11434/v1", key: "sk-1" } });
     expect(JSON.stringify(useApp.getState())).not.toContain("sk-1");
   });
 });

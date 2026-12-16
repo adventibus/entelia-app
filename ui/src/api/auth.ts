@@ -6,7 +6,7 @@ export interface Auth {
   bearer(): Promise<string | null>;
   /** After a 401: whether another, renewed bearer is there to try. */
   renew(): Promise<boolean>;
-  signOut(): void;
+  signOut(everywhere?: boolean): void;
 }
 
 const KEY = "entelia.token";

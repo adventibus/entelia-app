@@ -67,6 +67,7 @@ export class OidcAuth implements Auth {
   readonly kind = "oidc";
   private tokens: Tokens | null = null;
   private meta: Promise<Discovery> | null = null;
+  private end: string | undefined;
   private renewing: Promise<boolean> | null = null;
 
   constructor(
@@ -95,6 +96,7 @@ export class OidcAuth implements Auth {
         throw new OidcError("The sign-in service cannot be reached.");
       }
       if (meta.issuer?.replace(/\/$/, "") !== issuer) throw new OidcError("The sign-in service names another issuer.");
+      this.end = meta.end_session_endpoint;
       return meta;
     })();
     this.meta.catch(() => (this.meta = null));
@@ -186,7 +188,24 @@ export class OidcAuth implements Auth {
     return this.renewing;
   }
 
-  signOut(): void {
+  /** The person's name, for the screen. */
+  get name(): string | null {
+    const c = this.tokens ? claims(this.tokens.id_token) : {};
+    for (const v of [c.name, c.preferred_username, c.email]) if (typeof v === "string" && v) return v;
+    return null;
+  }
+
+  /** Forgets the tokens; `everywhere` also ends the sign-in at the issuer, if it offers that
+   * (OpenID Connect RP-Initiated Logout), so that the next person at this browser is not let in. */
+  signOut(everywhere = false): void {
+    const end = this.end;
+    if (everywhere && end && this.tokens) {
+      const u = new URL(end);
+      u.searchParams.set("client_id", this.config.client_id);
+      u.searchParams.set("id_token_hint", this.tokens.id_token);
+      u.searchParams.set("post_logout_redirect_uri", this.redirectUri);
+      this.go(u.href);
+    }
     this.tokens = null;
     this.store.removeItem(ACTIVE);
     this.store.removeItem(FLOW);

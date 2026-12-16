@@ -12,6 +12,7 @@ import { draft } from "../lib/drafts";
 import { limiter } from "../lib/limit";
 import { applyEvents, NOTHING } from "../lib/stream-text";
 import { chain, isTranscriptFile, link, tips, title, type Link } from "../lib/transcript";
+import { errorOf, type LocalSettings } from "../settings/local";
 import { byNewest, initial, open, useApp, working, type Conversation, type Send, type State } from "./state";
 import { message, outcomeError, refusal } from "./words";
 
@@ -124,7 +125,7 @@ export class Core {
   }
 
   signOut(): void {
-    this.auth?.signOut();
+    this.auth?.signOut(true);
     const me = get().me;
     if (me) localStorage.removeItem(this.memoryKey(me.principal));
     draft.clear();
@@ -155,7 +156,7 @@ export class Core {
     try {
       if (get().config?.settings && !(await this.localReady())) return;
       const me = await this.retrying(() => http.call<Me>("GET", "/v1/me"));
-      set({ me: me.body, phase: { at: "ready" } });
+      set({ me: me.body, name: this.auth instanceof OidcAuth ? (this.auth.name ?? me.body.principal) : null, phase: { at: "ready" } });
       await this.enterSession();
     } catch (e) {
       if (e instanceof SignedOut) {
@@ -208,6 +209,18 @@ export class Core {
       }
       await sleep(700, signal);
     }
+  }
+
+  /** While a conversation waits, whether it is the model that does not answer (a wrong address or key). */
+  private async askModel(busy: boolean): Promise<void> {
+    if (!get().config?.settings || get().signedOut) return;
+    let error: string | null = null;
+    if (busy) {
+      const a = await this.http!.call<LocalSettings>("GET", "/local/settings");
+      if (a.status !== 200) return;
+      error = errorOf(a.body.model?.state);
+    }
+    if (get().modelError !== error) set({ modelError: error });
   }
 
   /** After the first settings were saved: follow the start, then go on. */
@@ -381,6 +394,7 @@ export class Core {
         if (e instanceof SignedOut) await this.signedInAgain(signal);
       }
       const busy = Object.values(get().conversations).some((c) => c.session === session && working(c));
+      await this.askModel(busy).catch(() => {});
       await sleep(busy ? 1_000 : document.hidden ? 15_000 : 4_000, signal);
     }
   }

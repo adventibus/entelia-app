@@ -101,7 +101,7 @@ export function Sidebar() {
           </div>
         )}
       </nav>
-      <div className="side-foot ellipsis">{state.me?.principal}</div>
+      {state.name && <div className="side-foot ellipsis">{state.name}</div>}
     </div>
   );
 }

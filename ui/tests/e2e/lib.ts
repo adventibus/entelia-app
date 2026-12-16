@@ -1,50 +1,48 @@
 import { expect, test as base, type Page } from "@playwright/test";
 
 export interface Host {
-  server: string;
-  local: string;
-  oidc: string;
-  issuer: string;
-  dir: string;
+  url: string;
+  token: string;
+  home: string;
+  pid: number;
+  model: string;
 }
 export const host = (): Host => JSON.parse(process.env.UI_HOST!) as Host;
 
-export async function control<T = Record<string, unknown>>(what: string, body: object = {}): Promise<T> {
-  const r = await fetch(`${host().server}/__test/${what}`, { method: "POST", body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`${what}: ${r.status} ${await r.text()}`);
-  return (await r.json()) as T;
-}
+export const hold = (on: boolean) => fetch(new URL(on ? "/hold" : "/go", host().model), { method: "POST" });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function api(method: string, path: string, body?: object, who = "alice"): Promise<any> {
-  const r = await fetch(`${host().server}${path}`, { method, headers: { Authorization: `Bearer tok-${who}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+export async function api(method: string, path: string, body?: object): Promise<any> {
+  const r = await fetch(`${host().url}${path}`, { method, headers: { Authorization: `Bearer ${host().token}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
   return r.json();
 }
 
 /** Each test comes with a browser of its own, as if from another device; the places that the ones
  * before it left in the session are closed, as their person would. */
 async function freeLanes(): Promise<void> {
-  for (const who of ["alice", "bob"])
-    for (const { session, ended } of (await api("GET", "/v1/sessions", undefined, who)).sessions) {
-      if (ended) continue;
-      const { lanes, generation } = await api("GET", `/v1/sessions/${session}/lanes`, undefined, who);
-      for (const l of lanes ?? []) {
-        if (l.open) await api("POST", `/v1/sessions/${session}/lanes/${l.lane}/close`, { generation }, who);
-        await api("POST", `/v1/sessions/${session}/requests`, { op: "release", lane: l.lane, below: l.to, generation }, who);
-      }
+  for (const { session, ended } of (await api("GET", "/v1/sessions")).sessions ?? []) {
+    if (ended) continue;
+    const { lanes, generation } = await api("GET", `/v1/sessions/${session}/lanes`);
+    for (const l of lanes ?? []) {
+      if (l.open) await api("POST", `/v1/sessions/${session}/lanes/${l.lane}/close`, { generation });
+      await api("POST", `/v1/sessions/${session}/requests`, { op: "release", lane: l.lane, below: l.to, generation });
     }
+  }
 }
 
-/** Every page of every test: no script error, and nothing that the strict policy had to block. */
-export const test = base.extend<{ clean: void }>({
+/** Every page of every test: no script error, no browser dialog, nothing that the policy had to
+ * block, and no request to anyone but the own origin (and those in `elsewhere`). */
+export const test = base.extend<{ elsewhere: string[]; clean: void }>({
+  elsewhere: [[], { option: true }],
   clean: [
-    async ({ context }, use) => {
+    async ({ context, elsewhere }, use) => {
       await freeLanes();
       const wrong: string[] = [];
+      await context.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) => console.error(`POLICY ${e.violatedDirective} ${e.blockedURI}`)));
       context.on("page", (p) => {
         p.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
         p.on("console", (m) => {
-          if (/Content Security Policy|Refused to/i.test(m.text())) wrong.push(m.text());
+          if (m.text().startsWith("POLICY")) wrong.push(m.text());
         });
         p.on("dialog", (d) => {
           wrong.push(`dialog: ${d.message()}`);
@@ -52,8 +50,7 @@ export const test = base.extend<{ clean: void }>({
         });
         p.on("request", (r) => {
           const at = new URL(r.url());
-          const mine = Object.values(host()).filter((u) => u.startsWith("http")).map((u) => new URL(u).origin);
-          if (at.protocol.startsWith("http") && !mine.includes(at.origin)) wrong.push(`left the origin: ${r.url()}`);
+          if (at.protocol.startsWith("http") && at.hostname !== "127.0.0.1" && !elsewhere.includes(at.origin)) wrong.push(`left the origin: ${r.url()}`);
         });
       });
       await use();
@@ -64,13 +61,18 @@ export const test = base.extend<{ clean: void }>({
 });
 export { expect };
 
-export async function enter(page: Page, who = "alice", origin = host().server): Promise<void> {
-  await page.goto(`${origin}/#token=tok-${who}`);
+export async function enter(page: Page): Promise<void> {
+  await page.goto(`${host().url}/#token=${host().token}`);
+  await settled(page);
+}
+export async function settled(page: Page): Promise<void> {
   await expect(box(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Starting your session…")).toHaveCount(0, { timeout: 30_000 });
 }
 export const box = (page: Page) => page.getByRole("textbox", { name: /^(Write a message|Add a follow-up)$/ });
 export const log = (page: Page) => page.getByRole("log");
+export const list = (page: Page) => page.getByRole("navigation", { name: "Conversations" });
+export const pane = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
 export async function say(page: Page, text: string): Promise<void> {
   await box(page).fill(text);
   await box(page).press("Enter");

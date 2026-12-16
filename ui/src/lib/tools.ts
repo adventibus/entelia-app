@@ -43,9 +43,15 @@ export function describe(call: ToolCall, done: boolean, carried = true): Describ
     const verb = !done ? known[0] : carried ? known[1] : NAMED[call.name] ?? known[1];
     return { verb, subject: known[2](call.input) };
   }
-  const [service, ...rest] = call.name.split("__");
-  const tool = rest.join("__") || call.name;
-  return { verb: done ? "Used" : "Using", subject: rest.length ? `${tool} (${service})` : tool };
+  return { verb: done ? "Used" : "Using", subject: named(call.name) };
+}
+
+/** `mcp__<server>_<tool>` (the runtime's hub; a server's name has no "_") or `<service>__<tool>`. */
+function named(name: string): string {
+  const [service = "", ...rest] = name.split("__");
+  const tool = rest.join("__");
+  const hub = service === "mcp" ? /^([a-z0-9-]+)_(.+)$/.exec(tool) : null;
+  return hub ? `${hub[2]} (${hub[1]})` : tool ? `${tool} (${service})` : name;
 }
 
 const NAMED: Record<string, string> = {
@@ -64,7 +70,7 @@ const NAMED: Record<string, string> = {
   plan__propose: "Propose a plan",
 };
 
-export const imperative = (tool: string): string => NAMED[tool] ?? `Use ${tool.split("__").reverse().join(" of ")}`;
+export const imperative = (tool: string): string => NAMED[tool] ?? `Use ${named(tool)}`;
 
 /** The outcome in a word or two; "" when there is nothing to say beyond that it was done. */
 export function outcomeWord(call: ToolCall, content: unknown): { tone: "quiet" | "bad" | "unsure"; text: string } {

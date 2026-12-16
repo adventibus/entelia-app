@@ -1,22 +1,34 @@
 // The installation's settings (docs/plans/mvp.md §2, /local/settings). A key is written and never read
 // back: `has_key` says that one is kept.
+export type ModelState = { ok: true } | { error: string } | null;
+export type ServerState = { tools: number; left_out: string[] } | { error: string } | null;
+
 export interface ModelSettings {
   driver: "openai-compatible" | "anthropic" | string;
   model: string;
   endpoint?: string;
   has_key?: boolean;
+  /** What was last found of it; null before its first use. */
+  state?: ModelState;
 }
 
 export interface McpServer {
-  command: string[];
+  command?: string[];
+  url?: string;
   env?: Record<string, string>;
+  has_key?: boolean;
+  state?: ServerState;
 }
 
 export interface LocalSettings {
-  model?: ModelSettings;
+  model?: ModelSettings | null;
   mcp_servers?: Record<string, McpServer>;
-  sandbox?: { driver: string };
+  sandbox?: string;
+  /** Which of them this machine has. */
+  sandboxes?: Record<string, boolean>;
 }
+
+export const errorOf = (s: ModelState | ServerState | undefined): string | null => (s && "error" in s ? s.error : null);
 
 export interface ModelDraft {
   driver: string;
@@ -39,9 +51,13 @@ export function modelBody(d: ModelDraft): Record<string, unknown> {
     driver: d.driver,
     model: d.model.trim(),
     ...(d.driver === "openai-compatible" ? { endpoint: d.endpoint.trim() } : {}),
-    ...(d.key ? { api_key: d.key } : {}),
+    ...(d.key ? { key: d.key } : {}),
   };
 }
+
+/** The key is kept only for the address it was given for (the host drops it when that changes). */
+export const keyStays = (d: ModelDraft, was: ModelSettings | null | undefined): boolean =>
+  Boolean(was?.has_key) && d.driver === was!.driver && (d.driver !== "openai-compatible" || d.endpoint.trim() === (was!.endpoint ?? ""));
 
 /** A command line as a list of words: quotes group, nothing is expanded. */
 export function words(line: string): string[] {
