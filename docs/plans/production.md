@@ -8,6 +8,9 @@ applications and packaging stay parked until the Phase I gate.
 **Standing contract (2026-12-13):** [`implementation-directive.md`](implementation-directive.md) — no
 requirement weakened, no Formal change and no checker relaxed to make an implementation pass; evidence in
 [`completion-matrix.md`](completion-matrix.md), distinguishing implemented, verified, qualified and released.
+**Ecosystem roadmap (2026-12-16):** §8 — four goals, five milestones (Platform v0.1 apart from
+Desktop v0.1), and the Formal, Engine, SDK, package, extensibility and scenario criteria added to
+the gates.
 
 ## 1. Goal
 
@@ -231,3 +234,258 @@ API keys (C1, C4). None blocks A or B.
 5. **S3.** Not shipped in the desktop distribution, but Workspace is validated on a filesystem and
    on S3 (MinIO). The same holds for Sandbox, Model, MCP and Auth: a profile never narrows SEL.
 6. **Prerequisites.** As in §6.
+
+## 8. Ecosystem roadmap (review of 2026-12-16)
+
+The user's ecosystem review of 2026-12-16 extends this plan. Phase I and Phase II stay, refined by
+the milestones below. SEL work continues; **SEL complete is not the ecosystem complete**: the SDK
+and the Worker Package ecosystem are part of the SEL production gate.
+
+**Four goals.**
+1. **Execution platform:** any executor runs faithfully to Formal, efficiently and reliably.
+2. **Standard Executor Library:** composing SEL alone gives a practical general-purpose AI Agent
+   system.
+3. **Executor ecosystem:** third parties develop, distribute and install executors independently,
+   and connect them to running systems.
+4. **Products:** users install the app or connect to a server, and use the whole system.
+
+The target is a general backend for Codex-, Claude-Code- and ChatGPT-class services, not
+compatibility with them.
+
+**Invariants.**
+- The Engine knows nothing of Agents, models, MCP, package management or user applications.
+- A new executor needs no change to the Engine or to existing SEL packages.
+- Package management and SEL are separate layers. Installing a package is distinct from making a
+  logical executor and from granting it channels.
+
+### 8.1 Milestones
+
+| # | Milestone | Content | Gate |
+|---|---|---|---|
+| 1 | Core Production *(in progress)* | Formal, Engine, SDK, SEL correctness | G0–G3; SEL-01…04; SDK P0; integrated conformance |
+| 2 | Agent Platform Production | every SEL service and the General Agent mature | G4–G7; real backends; reclamation; 72 h; security and operations; **the minimum package management needed to install, upgrade, restore and remove SEL packages safely** |
+| 3 | Open Executor Platform | the package manager and developer toolkit | signed artifacts, catalog, installer, grants, updates, external-developer tests |
+| 4 | End-user products | Desktop app, standalone server, CLI, web UI | install, configure, work, add packages, recover |
+| 5 | Mature ecosystem | enterprise, multi-node HA, package distribution | community, cluster deployment, long-term compatibility |
+
+Releases are kept apart: **Entelia Platform v0.1** is the single-host production backend
+(Compose or systemd, several users, Worker pools and independent packages, restorable). **Entelia
+Desktop v0.1** is the installed product that contains a qualified Platform. A UI never gates the
+Platform's qualification. Multi-host replicated HA is a later goal: several Engines on one SQLite
+file are not HA.
+
+### 8.2 Criteria added
+
+**Formal.**
+
+| ID | Criterion |
+|---|---|
+| F-01 | traceability: every required contract linked Lean theorem → code → test |
+| F-02 | a proof audit that also detects missing required theorems |
+| F-03 | ≥ 100 000 Formal-derived execution vectors, checked against the Engine |
+| F-04 | external-effect assumptions stated (what external systems cannot guarantee, and who is responsible) |
+| F-05 | the SEL10 changes SEL-03 needs (`interaction-lifecycle.md` §5) |
+| F-06 | version compatibility: what a Formal change means for the Engine, SDK and SEL |
+
+**Engine.** The performance floor of the directive stays: median of 5 runs, at least
+273 / 857 / 1 701 / 986 per second, p95 regression ≤ 20 %, no safety violation.
+
+| ID | Criterion |
+|---|---|
+| ENG-01 | corruption of records, checkpoints, receipts, inputs and outputs detected; the store stops safely |
+| ENG-02 | no committed data lost under a fault at every write and sync |
+| ENG-03 | group commit consistent when several commits share one sync |
+| ENG-04 | long-running journal: a correct base after forget; storage stabilizes |
+| ENG-05 | executors of dead or unresponsive Workers reassigned safely |
+| ENG-06 | performance regression gate (above) |
+| ENG-07 | backup, restore, upgrade and rollback verified |
+| ENG-08 | conformance: Formal oracle and differential tests |
+
+**SDK.** Three APIs: the raw SDK (primitives), the declarative executor SDK, and an **application
+client SDK** that hides `seq`, `generation` and lanes from applications.
+
+| ID | Item | Priority |
+|---|---|---|
+| SDK-01 | purity and external-effect rules of handlers and transitions | P0 |
+| SDK-02 | per-activation message, step, byte and time budgets | P0 |
+| SDK-03 | a hung activation's Worker slot reclaimed | P0 |
+| SDK-04 | state schema versions and compatibility | P0 |
+| SDK-05 | retry-later, transient failure and permanent refusal distinguished | P0 |
+| SDK-06 | no private API used by SEL | P1 |
+| SDK-07 | an executor test driver | P1 |
+| SDK-08 | metrics, logging, distributed tracing | P1 |
+| SDK-09 | a stable application client SDK | P0 |
+| SDK-10 | performance per abstraction layer; initial target: the declarative SDK within 10 % of direct C9 programs on representative workloads | P1 |
+| SDK-11 | an executor development and packaging CLI | P1 |
+
+SDK gate:
+- every SEL executor written on the public SDK only;
+- no new executor needs its own dispatcher or workflow runtime;
+- raw and declarative programs proven equal by differential tests;
+- no developer-written recovery loop;
+- one faulty executor never blocks the others for good;
+- executors unit-tested without an Engine, and integration-tested on a real one;
+- performance measurable for small and large state, parallel calls and many messages.
+
+**SEL packages.** Each of the nine packages is qualified against its own list in the review of
+2026-12-16 (Core, Session, General Agent, Model, Workspace, Sandbox, MCP, Auth, Interaction):
+behaviour, security and recovery, with real backends. Points carried here:
+- the General Agent stays logically pure: every model call, file access, shell command and
+  external call goes through a service executor;
+- re-calling a model is a policy distinct from logical recovery (results and costs differ);
+- MCP is never claimed exactly-once;
+- the Workspace needs diffs and conflict handling for files changed outside;
+- the Sandbox never falls back to host execution without approval, and says so when isolation is
+  unavailable (desktop without bubblewrap);
+- secrets are never in committed state, the journal or logs.
+
+**Packages.**
+
+| ID | Requirement | State (2026-12-16) |
+|---|---|---|
+| PKG-01 | manifest and descriptor | built |
+| PKG-02 | metadata-only discovery | built |
+| PKG-03 | an independent Worker environment | demonstrated |
+| PKG-04 | reproducible artifact builds | built |
+| PKG-05 | a platform installer (not SEL scripts) | open |
+| PKG-06 | a signed offline bundle (`.entpkg`) | open |
+| PKG-07 | a persistent catalog and store | partial |
+| PKG-08 | dependencies and versions | partial |
+| PKG-09 | permission isolation, automated | partial |
+| PKG-10 | safe live upgrade | partial |
+| PKG-11 | state migration | open |
+| PKG-12 | uninstall and artifact retention | partial |
+| PKG-13 | the packages a restore point needs, restored | partial |
+| PKG-14 | developer CLI and test kit | partial |
+| PKG-15 | private and public distribution | open |
+
+Findings to verify:
+- **Version switch races.** Today the Worker polls the lock and exits on a mismatch. Still to
+  check:
+  - a lock change while an old Worker runs;
+  - a new Worker acquiring at the same time;
+  - a switch racing a restore;
+  - an unsettled external effect of the old version;
+  - nodes seeing the lock at different times.
+- **Uninstall safety.** After withdrawal, no creation path may remain: no delayed provisioning
+  request, no stale metadata, no restored older generation.
+- **Trust and isolation.** Manifest permissions are a request, not a sandbox. Isolation needs:
+  - a limited Engine credential;
+  - OS process isolation;
+  - network policy;
+  - per-secret access;
+  - CPU and memory limits;
+  - artifact signatures and supply-chain checks.
+- The generic installer and Worker supervisor move out of SEL (`scripts/artifacts.py`,
+  `scripts/packages.py`, `entelia_std/lock.py`) into a platform tool. SEL keeps its logical
+  composition policy.
+
+**Extensibility.** `acme/pdf` alone does not pass these.
+
+| ID | Test | Passes when |
+|---|---|---|
+| EXT-01 | third-party tool executor | installed independently, called by the Agent |
+| EXT-02 | third-party stateful executor | resumes from its state after a Worker change |
+| EXT-03 | custom Agent | an Agent other than the General Agent works |
+| EXT-04 | package composition | several independently made executors used together |
+| EXT-05 | dependency conflict | packages with different library versions run at once |
+| EXT-06 | package upgrade | a safe switch to a compatible version |
+| EXT-07 | package restore | a retained restore point gets the artifacts it needs |
+| EXT-08 | malicious package | no access to the system or to other users' data |
+| EXT-09 | clean developer environment | developed and distributed without an Entelia source checkout |
+| EXT-10 | cross-deployment | one package used on the desktop and on a server |
+
+Examples to build: a simple tool, a long-lived stateful executor, a composite workflow executor,
+an alternative Agent, and an external-system integration.
+
+**Product scenarios.** These are acceptance runs. Platform failures are measured apart from model
+errors.
+
+| | Scenario | Includes |
+|---|---|---|
+| A | coding agent: explore, analyse, edit, test, fix, submit a diff | Worker and app killed mid-task, then resumed |
+| B | research agent: parallel tools, subagents, synthesis, report and artifacts | partial external failures and timeouts |
+| C | general assistant: long conversation, compaction, files, approval, follow-up | reconnecting from desktop, web and CLI to one session |
+| D | workflow agent: external request, approval, external effect, check, follow-up | the response lost right after the external success |
+| E | custom executor: written, installed, registered, discovered, called, upgraded | no change to the Engine or SEL |
+
+**Quantitative, added to G5.**
+- 10 000 sessions accumulated.
+- Once the load is steady, none of these grows without bound:
+  - resident memory;
+  - durable executor state;
+  - completed request records;
+  - Tool records;
+  - channels and endpoints;
+  - Worker processes;
+  - open file descriptors;
+  - journal data outside the retention window.
+- Unresolved responsibilities stay until resolved; only reclaimable records are reclaimed.
+- An RPO of 15 minutes applies to disaster recovery only. A process crash loses no committed data.
+
+**Console and app.**
+- The app is for users: conversations, tasks, files and diffs, tool status, approvals, model
+  settings, packages, reconnecting.
+- The Console is for developers and operators. It must show at once:
+  - why a task waits;
+  - unsettled intents;
+  - uncertain effects;
+  - which Worker holds which right;
+  - which package versions run, and which can no longer run;
+  - why the journal grows;
+  - which restore points remain.
+
+### 8.3 Workstreams
+
+| Priority | Workstream | Work |
+|---|---|---|
+| P0 | Formal | review and prove the contracts SEL-03 revision 2 needs |
+| P0 | Engine | finish G1 qualification; automate performance |
+| P0 | Conformance | independent checkers, Formal vectors, mutation tests |
+| P0 | SEL | finish SEL-01…04; integrate the latest branches |
+| P0 | SDK | activation budgets, hang recovery, retry semantics |
+| P0 | Package lifecycle | safe version switch, uninstall, restore |
+| P1 | SEL | shared-service reclamation; all nine packages qualified |
+| P1 | SDK | public API and developer toolkit |
+| P1 | Package platform | installer, catalog, bundle, trust |
+| P1 | App client | a stable session client and lifecycle API |
+| P1 | Operations | Console, backup, metrics, logs, monitoring |
+| P2 | Product | Desktop and standalone server |
+| P2 | Ecosystem | external executor examples, documentation, distribution |
+| P3 | Enterprise | multi-node HA, Kubernetes |
+
+### 8.4 SEL directive (verbatim, 2026-12-16)
+
+> **Objective.** Complete SEL as a general-purpose, composable and fault-tolerant execution
+> library, capable of supporting production-grade coding agents, general assistants,
+> long-running workflows and third-party integrations. SEL must remain a collection of ordinary
+> Executor Programs built on the public Entelia SDK, not an additional execution framework.
+>
+> **Mandatory requirements.**
+> 1. Complete SEL-01 through SEL-04 without weakening Formal or conformance requirements.
+> 2. Qualify every standard Executor and every supported backend against explicit behavioral,
+>    security and recovery contracts.
+> 3. Ensure that the General Agent remains logically pure and performs external effects
+>    exclusively through authorized service Executors.
+> 4. Resolve SDK limitations in the generic SDK rather than bypassing them with SEL-specific
+>    execution machinery.
+> 5. Make all standard and third-party Executor Packages independently buildable, installable,
+>    executable, upgradable and recoverable.
+> 6. Separate physical package installation from logical provisioning, registration and
+>    capability assignment.
+> 7. Ensure that no new Executor requires modifications to the Engine, the General Agent or
+>    unrelated SEL packages.
+> 8. Complete package compatibility, runtime isolation, artifact verification, retention and
+>    restore procedures.
+> 9. Provide a stable User API and client SDK through which desktop, web, CLI and external
+>    applications can use the same logical system.
+> 10. Demonstrate bounded resource consumption, deterministic contract enforcement and safe
+>     execution recovery under sustained workloads and fault injection.
+>
+> **Production acceptance.** No release-blocking correctness or security defects may remain. All
+> required Formal contracts, integration tests, independent checkers, mutation tests,
+> real-backend qualification, package lifecycle tests and operational recovery tests must pass.
+> A third-party developer must be able to develop and distribute a new Executor using only the
+> published SDK, package contract and documentation. Desktop and server applications must use
+> the same qualified Engine, SDK, SEL packages and User API, differing only in physical
+> deployment and authorized configuration.
