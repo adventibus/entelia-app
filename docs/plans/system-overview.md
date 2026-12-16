@@ -179,9 +179,9 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 - [x] E-01 forget with `expected_generation`.
 - [x] E-09 generation-fenced inputs — merged (#54) after the requested pre-merge checks.
 - [x] E-02 checkpoint integrity and wrong-base tests — merged (#55); schema 7 upgrade of pre-E-02 stores (`fix/checkpoint-upgrade`), tested on a store written by the build before it.
-- [ ] E-03 a crash at every store point.
-- [ ] E-04 horizon, restore and right consistency.
-- [ ] E-05 corruption detection and safe refusal.
+- [~] E-03 a crash at every store point — built on `feature/g1-qualification` (`a3e1d8c`, unmerged while Engine `develop` is frozen): every write path killed at each write and sync, and faulted (full disk, failed write, failed sync); found and fixed a backup or pre-upgrade copy left partial under its real name. Open: a group commit killed with several commits in one batch; power loss.
+- [~] E-04 horizon, restore and right consistency — same branch: a right ended by a restore never commits; restore exactly to the horizon (differential, with required counts).
+- [~] E-05 corruption detection and safe refusal — same branch: schema 8 digests on record and meta rows, chunk keys checked on read; the server answers 503 and stops on damage. Not detected (documented, store-sqlite.md §5.2): changed receipts, inputs and outputs, and a damaged WAL frame (SQLite page checksums would close it).
 - [ ] E-08 performance harness: median of five runs, minimums 273 / 857 / 1 701 / 986, p95 ≤ +20 %.
 - [ ] Reclaiming fenced-out inputs (F.6).
 
@@ -195,7 +195,7 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 
 ### G3 SEL correctness (release blockers)
 - [x] SEL-01: a release removes only `done`; `intent`/`uncertain` kept; checker fixed independently (`[tool/unsettled-removed]`). T0″ for closed ends stays the F.6/L-02 reclamation gap.
-- [ ] SEL-02: request identity `(session, seq)` by lanes — revision 3 approved in principle; revision 4 (`ac9652a`) makes the required corrections (R0 several inputs per commit, `lane_close` vs `close`, control lanes outside work quotas, tagged checker tests, fixtures); next: build R0–R10, gateway, checker §7; remove `LANES`/`SEL02`/`ACK` markers as they pass.
+- [~] SEL-02: request identity `(session, seq)` by lanes, revision 5 — built on entelia-sel `feature/request-identity`: R0–R10 in `U` (`lanes.py`), the §4 gateway API fenced by the generation, conversations named by their Agent's spawn channel, the §7 checker written independently from the spec; every `LANES`/`SEL02`/`ACK` marker removed (116 unit, construction and checker tests pass); the deployment tests use one lane client. Remaining: the full deployment suite, the reference scenarios client, recording input evidence (`taken`) in deployments.
 - [ ] SEL-03: Interaction responses in the request lifecycle (P0).
 - [ ] SEL-04: effect classes, stable external call ID, operator procedure for `uncertain`; a channel surviving a restore with its key counter rolled back can reuse a channel/key pair, so no cross-generation deduplication is claimed until verified; until then live restore of SEL sessions restricted.
 
