@@ -196,8 +196,23 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 ### G3 SEL correctness (release blockers)
 - [x] SEL-01: a release removes only `done`; `intent`/`uncertain` kept; checker fixed independently (`[tool/unsettled-removed]`). T0″ for closed ends stays the F.6/L-02 reclamation gap.
 - [x] SEL-02: request identity `(session, seq)` by lanes, revision 5 — built on entelia-sel `feature/request-identity` (`b85355b`, unmerged): R0–R10 in `U` (`lanes.py`); the §4 gateway API fenced by the generation, with early `429 quota` and delegate `403`; conversations named by their Agent's spawn channel; one client library (`entelia_session.client`) for tests, the reference scenarios and applications; the §7 checker written independently from the spec, fed with recorded input evidence in every deployment test. Every `LANES`/`SEL02`/`ACK` marker removed. Full suite: 343 passed, 52 skipped, 2 failed needing `ENTELIA_ARTIFACTS` (environment).
-- [ ] SEL-03: Interaction responses in the request lifecycle (P0) — proposal revision 1 (`docs/spec/proposals/interaction-lifecycle.md`, entelia-sel `4f9b442`): `U` shows only the Interaction service's resolution, read back through ι; `respond` dispatched then done from it; `withdrawn` when the asker is gone; prompts and ι reclaimed. Waiting for approval, and for Q1 (`IdentityKept` against T0 release) and Q2 (observation through `U`'s mirror).
-- [ ] SEL-04: effect classes, stable external call ID, operator procedure for `uncertain`; a channel surviving a restore with its key counter rolled back can reuse a channel/key pair, so no cross-generation deduplication is claimed until verified; until then live restore of SEL sessions restricted.
+- [ ] SEL-03: Interaction responses in the request lifecycle (P0). Proposal revision 2 (`interaction-lifecycle.md`, entelia-sel `b121394`): R1–R8, Formal SEL10 changes in §5 (F-05), I-01…I-11. Waiting for approval.
+- [ ] SEL-04: external effects across restore. Proposal revision 1 (`external-effects.md`, branch `docs/sel-04`, `bfaae8c`):
+  - the call id includes the request's digest;
+  - a durable Worker-side effect ledger, so a `nonrepeatable` call that ran is never repeated after a restore;
+  - effects of an abandoned history reported;
+  - `resolve` for `uncertain`.
+  No Engine or Formal change. Waiting for approval; live restore stays restricted until then.
+- [ ] Package lifecycle P0: proposal `package-switch.md` (branch `docs/package-switch`, `90cdced`):
+  - a Worker credential per package version, disabled at cut-over (Engine E-10, generic);
+  - withdrawal held in the Providers' committed state;
+  - uninstall premises; restore reconciliation.
+  Waiting for approval.
+- [ ] SDK P0 (SDK-02/03/05): proposal `sdk-p0.md` (entelia branch `docs/sdk-p0`, `0ffdd8e`):
+  - budgets per commit and per activation;
+  - hung activations reclaimed (thread or process isolation);
+  - `RetryLater`, transient and refusal classes.
+  No Engine or Formal change. Eight questions in its §7.
 
 ### G4 SEL services
 - [ ] Per-package criteria for the nine packages.
@@ -251,6 +266,7 @@ SEL-side follow-ups: typed nested state in the Agent; `Server`'s duck typing on 
 2. F-02 and F-05: open entelia-formal to me, or done elsewhere.
 3. The R9 quota values (kept provisionally); the performance bar, RPO and RTO above.
 4. The 72 h run, when G5 is reached.
+5. Approvals of the four proposals: SEL-03 revision 2, SEL-04, package switch with Engine E-10, SDK P0 (its §7 questions).
 
 ## 6. Known caveats
 
