@@ -25,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-from . import bootstrap
+from . import bootstrap, effects
 from .config import POOLS, Deployment, SettingsError, check, engine_files, engine_init, make_keys
 
 PATHS = {"ENTELIA_CONFIG": "/etc/entelia/deployment.yaml", "ENTELIA_KEYS": "/var/lib/entelia/keys",
@@ -98,7 +98,8 @@ def web() -> int:
     def build() -> None:
         while not stopping.is_set():
             try:
-                bootstrap.build(d.engine, admin, path("ENTELIA_DEFINITION"), (c.get("storage") or {}).get("driver", "filesystem"))
+                bootstrap.build(d.engine, admin, path("ENTELIA_DEFINITION"), (c.get("storage") or {}).get("driver", "filesystem"),
+                                d.namespace())
                 built.set()
                 return log.info("the system is built")
             except Exception as e:  # noqa: BLE001 — another part may not be up yet
@@ -119,6 +120,7 @@ def serve_worker(pool: str) -> int:
     d.prepare()
     if pool == "tools":
         d.prepare_data()
+        effects.ensure_when_up(d.ledger, d.namespace(), d.engine, d.keys / "admin.token")
     return run_worker(pool, d.engine, d.keys / "worker.token", d.write_worker())
 
 

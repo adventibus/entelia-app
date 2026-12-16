@@ -91,10 +91,12 @@ TOKENS = ("worker.token", "admin.token", "exposure.token")
 
 def make_keys(keys: Path) -> None:
     """The deployment's own secrets, made once and kept: the Engine's tokens, the key of the
-    gateway's assertions, the streams' key. They are the deployment's identity: back them up."""
+    gateway's assertions, the streams' key; and the system's namespace, part of the identity of every
+    external call. They are the deployment's identity: back them up."""
     keys.mkdir(parents=True, exist_ok=True)
     for name in (*TOKENS, "assertion.key", "stream.key"):
         once(keys / name, lambda: secrets.token_hex(32))
+    once(keys / "system.namespace", lambda: "ns-" + secrets.token_hex(16))
 
 
 @dataclass
@@ -121,6 +123,14 @@ class Deployment:
         self.keys = self.keys or self.home / "keys"
         self.data = self.data or self.home
         self.aliases = self.aliases or self.home / "server" / "aliases"
+
+    @property
+    def ledger(self) -> Path:
+        """What the tools have done to the outside world (``effects``): no restore takes it back."""
+        return self.data / "effects" / "tools.sqlite"
+
+    def namespace(self) -> str:
+        return (self.keys / "system.namespace").read_text().strip()
 
     def prepare(self) -> None:
         """Makes the folders this process writes, and its secrets file."""
@@ -159,7 +169,8 @@ class Deployment:
         """What the Workers and the gateway must agree on."""
         return {"assertion_key_file": str(self.keys / "assertion.key"),
                 "backends": {"policy": "entelia_runtime.policy:SignedIn"}, "users": self.users,
-                "vault_dir": str(self.data / "vault"), "resource_secrets_file": str(self.home / "secrets.json")}
+                "effect_ledger": str(self.ledger), "system_namespace": self.namespace(),
+                "health_dir": str(self.home / "health"), "vault_dir": str(self.data / "vault"), "resource_secrets_file": str(self.home / "secrets.json")}
 
     def write_worker(self) -> Path:
         c = check(self.choices)

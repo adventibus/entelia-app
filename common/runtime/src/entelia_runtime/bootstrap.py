@@ -26,8 +26,9 @@ def plan(definition: Path, storage_driver: str) -> list[dict]:
                                     "sandbox_driver": "deployment", "mcp_server": "tools"})
 
 
-def build(engine: str, token: str, definition: Path, storage_driver: str, timeout_s: float = 300) -> None:
-    """Returns when the system is built. ``token``: the ``admin`` alias's."""
+def build(engine: str, token: str, definition: Path, storage_driver: str, namespace: str, timeout_s: float = 300) -> None:
+    """Returns when the system is built. ``token``: the ``admin`` alias's; ``namespace``: the system's,
+    the one its Workers' configuration names."""
     from entelia_core.bootstrap import bootstrap as stages
     from entelia_std.protocol import state_of
     with httpx.Client(base_url=engine, headers={"Authorization": f"Bearer {token}"}, timeout=10) as http:
@@ -53,7 +54,7 @@ def build(engine: str, token: str, definition: Path, storage_driver: str, timeou
         done = wait(lambda: (r := results()) is not None and [r], "the Engine's administrator")[0]
         if finished(done):
             return
-        for stage in stages(plan(definition, storage_driver)):
+        for stage in stages(plan(definition, storage_driver), namespace=namespace):
             for c in stage:
                 if c["key"] not in done:
                     http.post("/v1/external/admin/inputs", json={

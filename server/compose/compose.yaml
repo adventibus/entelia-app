@@ -44,6 +44,7 @@ services:
   agents: {<<: *part, command: serve-worker agents}
   tools:  # the Workspace, the Sandbox and the tool servers
     <<: *part
+    hostname: tools
     command: serve-worker tools
     volumes:
       - ./deployment.yaml:/etc/entelia/deployment.yaml:ro

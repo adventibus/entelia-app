@@ -18,7 +18,7 @@ metadata:
   labels: { {{- include "entelia.labels" . }} }
   annotations: {helm.sh/resource-policy: keep}  # the deployment's identity: its store needs the same ones
 data:
-  {{- range $k := list "worker.token" "admin.token" "exposure.token" "assertion.key" "stream.key" }}
-  {{ $k }}: {{ if $old }}{{ index $old.data $k }}{{ else }}{{ randAlphaNum 64 | b64enc }}{{ end }}
+  {{- range $k := list "worker.token" "admin.token" "exposure.token" "assertion.key" "stream.key" "system.namespace" }}
+  {{ $k }}: {{ if and $old (hasKey $old.data $k) }}{{ index $old.data $k }}{{ else }}{{ randAlphaNum 64 | b64enc }}{{ end }}
   {{- end }}
 {{- end }}

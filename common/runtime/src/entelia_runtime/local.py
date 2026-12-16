@@ -3,7 +3,7 @@ machine, for one person (``me``). A part that exits is started again; the system
 Engine's, so work resumes from its last commit.
 
 The home folder: ``settings.json`` (the choices, ``config``), ``my-secrets.json``, ``local.token``,
-``keys/``, ``server/`` (the Engine's store), ``workspace/users/me/`` (the person's files), ``logs/``.
+``keys/``, ``server/`` (the Engine's store), ``effects/`` (what the tools did outside), ``workspace/users/me/`` (the person's files), ``logs/``.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import Any, Callable
 
 import httpx
 
-from . import bootstrap, config
+from . import bootstrap, config, effects
 from .config import POOLS, Deployment, SettingsError, engine_files, engine_init, make_keys, once, python_module, write
 
 PRINCIPAL = "me"
@@ -64,6 +64,7 @@ class Supervisor:
         self.stopping = threading.Event()
         self.built = False
         self.error: str | None = None
+        self.found: str | None = None  # at the start: why the tools have no ledger (their Worker says it too: ``trouble``)
         self.http: Any = None
         self.changing = threading.Lock()
         # before a person chooses: isolated where the machine can, otherwise no commands; never `process`
@@ -151,7 +152,20 @@ class Supervisor:
             return {"state": "error", "error": self.error}
         if not self.built or not all(p.poll() is None for p in list(self.procs.values())):
             return {"state": "starting"}
+        if trouble := self.trouble():
+            return {"state": "error", "error": trouble}
         return {"state": "ready" if self.settings().get("model") else "settings"}
+
+    def trouble(self) -> str | None:
+        """Why the tools do nothing, as their Worker last said (its health report)."""
+        for p in (self.home / "health").glob("tools-*.json"):
+            try:
+                found = json.loads(p.read_text()).get("effects")
+            except (OSError, ValueError):
+                continue
+            if found:
+                return f"The tools cannot be used. {found['detail']}"
+        return None
 
     # ---- processes --------------------------------------------------------------------------------
 
@@ -169,6 +183,8 @@ class Supervisor:
         self._spawn("engine", [str(self.server_bin), "serve", "--config", "server.toml"], self.home / "server")
 
     def _start_worker(self, pool: str) -> None:
+        for old in (self.home / "health").glob(f"{pool}-*.json"):  # of the process before this one
+            old.unlink(missing_ok=True)
         self._spawn(f"worker-{pool}", python_module(
             self.d.python, "entelia_runtime", "worker", pool, self.d.engine, str(self.d.keys / "worker.token"),
             str(self.home / "worker.json")))
@@ -192,6 +208,8 @@ class Supervisor:
     def watch(self) -> None:
         """Starts again whatever has exited, later each time it fails again soon. Runs in the thread
         that started the parts: on Linux they end with it."""
+        if self.found:
+            self.log(self.found)
         started = {name: time.monotonic() for name in self.procs}
         while not self.stopping.wait(0.5):
             for name, p in list(self.procs.items()):
@@ -258,6 +276,7 @@ class Supervisor:
                           Local(token, self.status, self.public_settings, self.change_settings))
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         self._wait_engine()
+        self.found = effects.ensure(self.d.ledger, self.d.namespace(), self.d.engine, (self.d.keys / "admin.token").read_text().strip())
         for pool in POOLS:
             self._start_worker(pool)
         threading.Thread(target=self._build, args=(admin,), daemon=True).start()
@@ -282,7 +301,7 @@ class Supervisor:
     def _build(self, admin: str) -> None:
         driver = (self.d.choices.get("storage") or {}).get("driver", "filesystem")
         try:
-            bootstrap.build(self.d.engine, admin, self.definition, driver)
+            bootstrap.build(self.d.engine, admin, self.definition, driver, self.d.namespace())
             self.built = True
         except Exception as e:  # noqa: BLE001 — shown to the person
             self.error = f"{type(e).__name__}: {e}"
