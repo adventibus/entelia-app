@@ -1,13 +1,17 @@
 [project]
-name = "entelia-local"
+name = "entelia-runtime"
 version = "0.0.0"
-description = "The Entelia desktop app's local runtime: Engine, SEL Workers and gateway on one machine"
+description = "Runs the Entelia system for the app: configuration, first construction, the web host, and the local supervisor"
 requires-python = ">=3.11"
-dependencies = ["httpx", "pyyaml"]
+dependencies = ["httpx", "pyyaml", "entelia", "entelia-std", "entelia-core", "entelia-session", "entelia-model",
+                "entelia-mcp", "entelia-sandbox"]
+
+[project.scripts]
+entelia-runtime = "entelia_runtime.__main__:main"
 
 [build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/entelia_runtime"]

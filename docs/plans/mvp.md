@@ -22,7 +22,7 @@ Not in the MVP: signed macOS and Windows installers (certificates and machines a
 ## 2. How the parts meet
 
 One origin serves the UI and the User API, in both deployments (`common/runtime`,
-`entelia_local.web`). The UI holds no secret of the system and knows nothing of the deployment but
+`entelia_runtime.web`). The UI holds no secret of the system and knows nothing of the deployment but
 this:
 
 | Path | Answer |
