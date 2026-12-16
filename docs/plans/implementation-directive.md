@@ -526,14 +526,45 @@ independent review whose findings are applied:
 - A repeated call for such a key starts nothing and records nothing new.
 - T0″ lands with it or after it, never before.
 
+##### Revision 2 review (2026-12-16)
+
+The lane construction is approved in principle, subject to eight revisions before the SEL-02
+implementation. Revision 3 of `request-identity.md` (entelia-sel `87534a1`) answers them (its §10):
+
+| Required | Revision 3 |
+|---|---|
+| 1. E-09 in Phase 2: generation-fenced inputs, atomic at submit, pending inputs across restore | §5; Engine E-09 below. Live restore of SEL sessions restricted until SEL-04 passes |
+| 2. No unsafe takeover | R10: `close` fences a lost lane; nobody takes it over |
+| 3. Reserve idempotency after a finished lane | R2: a reserve names `at = next_seq`; a delayed one after its lane was dropped is refused |
+| 4. Checks for grounding, authorization from the view, reply consumption, ResultsGrounded and late replies | §7: the checker reads input evidence, ten rules, a forged-acknowledgement mutation |
+| 5. Generation on every mutating operation, reserve included; request vs external-effect identity | §4, §5 |
+| 6. Delegated reserve, release, close explicitly authorized; ownership grants no visibility | R7 |
+| 7. Session quotas for lanes, requests and bytes; recovery at the lane limit | R9 (provisional values, into F.6); `close` frees a lane |
+| 8. Baseline evidence kept apart; markers removed when fixed | three files (§8): `test_baseline_regressions.py`, `test_request_identity.py` (`LANES`), `test_contract_regressions.py` |
+
+Tests at `87534a1`: 45 tests, 12 guards pass, 33 `xfail` strict, all failing with `--runxfail` at
+their defect or missing feature. The pin moved to Formal `v0.1.2` (`a2ff65c`, `4a2e0ba`): the same Lean
+as `6ff47db` but two doc comments.
+
+**E-09 (Engine, branch `feature/input-fence`).** `submit_input` takes an optional
+`expected_generation`: checked in the write transaction (`409 generation_changed`, nothing stored);
+the input is then fenced: offered and taken only while that generation is current, `fenced` after a
+restore, and listed in `inputs_ignored` if a commit names it. Unfenced inputs are unchanged.
+Generic: no SEL notion. Store schema 6 (`input.fence`), with the upgrade from 5. Spec `engine.md` §13,
+`api.md` §4, `store-sqlite.md` §4.5, OpenAPI, Python SDK. Of the review's six scenarios, the Engine
+covers: a restore between check and submit; a restore after submit, before the input is taken; a
+late commit by a pre-restore Worker (its right ended; the stale input is never taken). An old
+client's automatic retry is refused by the generation it carries (SEL gateway, R3). No automatic
+re-execution of `unknown`, and kept uncertainty with its resolution procedure, belong to SEL-04.
+
 ##### Decisions this needs from the user
 
-1. **Request identity (SEL-02).** The identity is approved. Open: its construction,
-   `request-identity.md` revision 2 (lanes, User API §4), and the SEL-01 rules above.
-2. **`ResultsGrounded` (Formal).** Decided 2026-12-16 and applied in Formal `6ff47db`: a result may
+1. **Request identity (SEL-02).** The identity is approved, and its construction approved in
+   principle with eight revisions; revision 3 answers them, for confirmation.
+2. **`ResultsGrounded` (Formal).** Decided 2026-12-16; released in Formal `v0.1.2`: a result may
    be removed with its retired key, and a retired key takes no new result.
-3. **Merges.** Merging and tagging Formal 0.1.2, and merging Engine `feature/v0.1.2` into
-   `develop`: the standing rule is no PR, release or tag without asking.
+3. **Merges.** Formal 0.1.2 is released (`v0.1.2`); the Engine stays a beta on `develop` (the
+   user's decision). E-09 goes to `develop` by the Engine's usual route.
 4. **Formal access.** Formal stays read-only for me unless the user says otherwise. The G0 items
    F-02 and F-05 need work in that repository.
 5. **Targets.** The proposed performance bar, RPO and RTO, and asking before the 72 h soak.
