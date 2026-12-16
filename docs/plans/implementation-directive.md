@@ -546,7 +546,7 @@ Tests at `87534a1`: 45 tests, 12 guards pass, 33 `xfail` strict, all failing wit
 their defect or missing feature. The pin moved to Formal `v0.1.2` (`a2ff65c`, `4a2e0ba`): the same Lean
 as `6ff47db` but two doc comments.
 
-**E-09 (Engine, branch `feature/input-fence`).** `submit_input` takes an optional
+**E-09 (Engine, PR #54, merged into `develop` at `49ce692`).** `submit_input` takes an optional
 `expected_generation`: checked in the write transaction (`409 generation_changed`, nothing stored);
 the input is then fenced: offered and taken only while that generation is current, `fenced` after a
 restore, and listed in `inputs_ignored` if a commit names it. Unfenced inputs are unchanged.
@@ -556,15 +556,36 @@ covers: a restore between check and submit; a restore after submit, before the i
 late commit by a pre-restore Worker (its right ended; the stale input is never taken). An old
 client's automatic retry is refused by the generation it carries (SEL gateway, R3). No automatic
 re-execution of `unknown`, and kept uncertainty with its resolution procedure, belong to SEL-04.
+Before merge (approval of 2026-12-16): offered inputs are read by generation through the index
+`input_offer`, so fenced-out inputs are neither counted by the scheduler nor loaded; tests for a
+three-Engine submit/restore race, crash recovery (I/O faults, SIGKILL), lost commit answers then a
+restore, and the 5 → 6 upgrade. Gates: fmt, clippy, workspace tests, SDK 330 (83 histories
+conform), examples 11, system 13, system random 13.
+
+**E-02 (Engine, PR #55, merged at `f3197df`).** A restore or `state_at` installed a checkpoint
+damaged on disk or stored at another index. Checkpoints now carry their index and a digest; every
+reader refuses such a one (`Corrupt`, nothing changed). Tests: misplaced, damaged, missing base.
+
+**Request identity revision 4 (entelia-sel `ac9652a`).** The corrections required with the
+approval in principle of revision 3: R0 (several reserves, requests, releases and lane closes in
+one commit: input order, view-based authorization, a lane used only after the commit granting it;
+checker the same); `lane_close` distinct from the conversation `close`; work quotas never block
+control requests (`respond`, `stop`, `close`, `end`, through a per-owner control lane deduplicated
+by target), release, `lane_close` or reclamation, and a refusal never removes an accepted entry;
+checker violations tagged by rule and every checker test asserting its tag; fixtures grant lanes
+before use and authorize exactly what each case needs. SEL-04 corrected: a channel surviving a
+restore with its key counter rolled back may reuse a channel/key pair; no cross-generation
+deduplication is claimed; live restore stays restricted. Tests: 69, 27 pass, 42 `xfail` strict,
+all 42 failing at an assertion with `--runxfail`.
 
 ##### Decisions this needs from the user
 
-1. **Request identity (SEL-02).** The identity is approved, and its construction approved in
-   principle with eight revisions; revision 3 answers them, for confirmation.
+1. **Request identity (SEL-02).** Revision 3 approved in principle (2026-12-16); revision 4 makes
+   the required corrections. Building it is Phase 3 work.
 2. **`ResultsGrounded` (Formal).** Decided 2026-12-16; released in Formal `v0.1.2`: a result may
    be removed with its retired key, and a retired key takes no new result.
 3. **Merges.** Formal 0.1.2 is released (`v0.1.2`); the Engine stays a beta on `develop` (the
-   user's decision). E-09 goes to `develop` by the Engine's usual route.
+   user's decision). E-09 and E-02 are merged into `develop`; no tag or version change.
 4. **Formal access.** Formal stays read-only for me unless the user says otherwise. The G0 items
    F-02 and F-05 need work in that repository.
 5. **Targets.** The proposed performance bar, RPO and RTO, and asking before the 72 h soak.

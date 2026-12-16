@@ -84,8 +84,8 @@ phases over eight gates:
 | F.7 phase | Gates | Content | State |
 |---|---|---|---|
 | 1 | G0 | contract table; failing tests for SEL-01, SEL-02 | **done** |
-| 2 | G1, G2 | Engine hardening (E-01…E-09), conformance (C-01…C-06) | **in progress** (2 of 8 items) |
-| 3 | G3 | SEL-01, SEL-02, SEL-03, SEL-04 fixes | tests ready, construction awaiting confirmation |
+| 2 | G1, G2 | Engine hardening (E-01…E-09), conformance (C-01…C-06) | **in progress** (E-01, E-02, E-09 merged) |
+| 3 | G3 | SEL-01, SEL-02, SEL-03, SEL-04 fixes | revision 3 approved in principle; revision 4 corrections done; tests ready |
 | 4 | G4, G5 | shared-service reclamation, nine packages to criteria, real backends, longevity | open |
 | 5 | G6 | security, Console and observability, backup and DR | open |
 | 6 | G7 | release candidate: long runs, fault injection, reproducible install | open |
@@ -113,13 +113,20 @@ Milestone 1 (engine, SDK, oracle) and its hardening, then 0.1.2:
 - forget base verified before deletion; restore and `state_at` check the base digest;
 - **E-01**: forget requires `expected_generation` (`c87f4cc`, merged);
 - archive blocks end by size (`bfb6df7`);
-- **E-09** (branch, `6201eea`): generation-fenced inputs — submit checked in its transaction,
-  a fenced input never offered or taken after a restore, status `fenced`; schema 6 with upgrade;
-  checker rule; spec, OpenAPI, SDK.
+- **E-09** (PR #54, merged `49ce692`): generation-fenced inputs — submit checked in its
+  transaction, a fenced input never offered or taken after a restore, status `fenced`; schema 6
+  with upgrade; offered inputs read by the index `input_offer` (fenced-out ones neither read nor
+  counted by the scheduler); checker rule; spec, OpenAPI, SDK, beta notes. Verified before merge:
+  scheduler counts, a three-Engine submit/restore race, crashes (I/O faults, SIGKILL), lost commit
+  answers followed by restore, the 5 → 6 upgrade.
+- **E-02** (PR #55, merged `f3197df`): checkpoints stored as `[index, content, sha256]`; a damaged
+  or misplaced checkpoint is refused by restore, `state_at`, verify and forget (before, restore
+  installed it); tests for misplaced, damaged and missing bases.
 
 Verification at `develop` (other session's gate run, 2026-12-16): fmt, clippy, `cargo test
 --workspace`, Python SDK 329 passed with 82 histories conforming, examples 11, system 13,
-system-random 13. On the E-09 branch: workspace tests pass, SDK 330 passed, 83 histories conform.
+system-random 13. On each of the E-09 and E-02 branches before merge: fmt, clippy, workspace
+tests, SDK 330 passed with 83 histories conforming, examples 11, system 13 (and 13 random).
 
 Measured (single runs, activations/s): 1 Worker 304; 4 Workers 953; 16 Workers 1 890; 16 Workers
 over 3 Engines 1 096 (later 853, 1 045, 1 042).
@@ -166,8 +173,8 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 
 ### G1 Engine and store
 - [x] E-01 forget with `expected_generation`.
-- [x] E-09 generation-fenced inputs — built and tested on `feature/input-fence`; **merge pending**.
-- [ ] E-02 tampered checkpoint and wrong-base tests (digest checks exist; dedicated tests missing).
+- [x] E-09 generation-fenced inputs — merged (#54) after the requested pre-merge checks.
+- [x] E-02 checkpoint integrity and wrong-base tests — merged (#55).
 - [ ] E-03 a crash at every store point.
 - [ ] E-04 horizon, restore and right consistency.
 - [ ] E-05 corruption detection and safe refusal.
@@ -184,9 +191,9 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 
 ### G3 SEL correctness (release blockers)
 - [ ] SEL-01: a release removes only `done`; `intent`/`uncertain` kept; checker fixed independently; T0″ for closed ends.
-- [ ] SEL-02: request identity `(session, seq)` by lanes (revision 3) — **construction awaits confirmation**; then build R1–R10, gateway, checker §7; remove `LANES`/`SEL02`/`ACK` markers as they pass.
+- [ ] SEL-02: request identity `(session, seq)` by lanes — revision 3 approved in principle; revision 4 (`ac9652a`) makes the required corrections (R0 several inputs per commit, `lane_close` vs `close`, control lanes outside work quotas, tagged checker tests, fixtures); next: build R0–R10, gateway, checker §7; remove `LANES`/`SEL02`/`ACK` markers as they pass.
 - [ ] SEL-03: Interaction responses in the request lifecycle (P0).
-- [ ] SEL-04: effect classes, stable external call ID, operator procedure for `uncertain`; until then live restore of SEL sessions restricted.
+- [ ] SEL-04: effect classes, stable external call ID, operator procedure for `uncertain`; a channel surviving a restore with its key counter rolled back can reuse a channel/key pair, so no cross-generation deduplication is claimed until verified; until then live restore of SEL sessions restricted.
 
 ### G4 SEL services
 - [ ] Per-package criteria for the nine packages.
@@ -224,13 +231,10 @@ over 3 Engines 1 096 (later 853, 1 045, 1 042).
 
 ## 5. Decisions waiting for the user
 
-1. Request identity revision 3 (entelia-sel `docs/spec/proposals/request-identity.md`): does it
-   answer the eight required revisions?
-2. Merge E-09 (`feature/input-fence`) into Engine `develop` — store schema 5 → 6.
-3. Engine beta version and tag.
-4. F-02 and F-05: open entelia-formal to me, or done elsewhere.
-5. The R9 quota values; the performance bar, RPO and RTO above.
-6. The 72 h run, when G5 is reached.
+1. Engine beta version and tag (not before the user asks).
+2. F-02 and F-05: open entelia-formal to me, or done elsewhere.
+3. The R9 quota values (kept provisionally); the performance bar, RPO and RTO above.
+4. The 72 h run, when G5 is reached.
 
 ## 6. Known caveats
 
