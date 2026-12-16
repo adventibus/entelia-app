@@ -374,7 +374,7 @@ pass. A safety failure cannot be outweighed by results elsewhere.
 
 ##### Where things stand (checked 2026-12-16)
 
-**Formal 0.1.2.** Draft on `feature/distributed-realization`, at `306f678`. It is not merged into
+**Formal 0.1.2.** Draft on `feature/distributed-realization`, at `6ff47db`. It is not merged into
 `develop` and not tagged. The SEL contracts now carry the changes F.6 asked for:
 - **T0′ (key release):** a `done` result may be removed once its key is released. An `intent` is
   never removed. A released key takes no new entry (SEL-3 item 6).
@@ -485,7 +485,7 @@ conditions:
 6. acknowledgement grounding and readmission covered.
 
 Done in entelia-sel `c8377f4`:
-- **F-03:** `docs/plans/contract-table.md`, pinned to `306f678`.
+- **F-03:** `docs/plans/contract-table.md`, pinned to `6ff47db`.
 - **Failing tests:** `tests/test_contract_regressions.py` has 14 defect tests, `xfail` strict,
   that fail with `--runxfail`, and 7 guards.
 - **Construction:** `docs/spec/proposals/request-identity.md`, for review before Phase 2.
@@ -530,9 +530,8 @@ independent review whose findings are applied:
 
 1. **Request identity (SEL-02).** The identity is approved. Open: its construction,
    `request-identity.md` revision 2 (lanes, User API §4), and the SEL-01 rules above.
-2. **`ResultsGrounded` (Formal).** It keeps every recorded task result forever, which contradicts
-   I0's retirement. Proposed: before 0.1.2 is tagged, allow a result to be removed with its retired
-   key. The model is frozen, so this needs the user's word.
+2. **`ResultsGrounded` (Formal).** Decided 2026-12-16 and applied in Formal `6ff47db`: a result may
+   be removed with its retired key, and a retired key takes no new result.
 3. **Merges.** Merging and tagging Formal 0.1.2, and merging Engine `feature/v0.1.2` into
    `develop`: the standing rule is no PR, release or tag without asking.
 4. **Formal access.** Formal stays read-only for me unless the user says otherwise. The G0 items
