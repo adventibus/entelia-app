@@ -548,3 +548,94 @@ errors.
     separate from the Engine floors.
 - **Release:** G1 continues; Engine `develop` stays frozen; SDK P0 and E-10 on their own
   branches; no Engine or SEL tag before the gates pass.
+
+### 8.6 Decisions of 2026-12-16 (second round)
+
+Proceed with implementation. The conditions below go into the specs, the code and independent
+acceptance tests, with no further full proposal cycle.
+
+- **SEL-04 revision 2:** X1–X7 approved, together with the effect-class table, the 64 KiB result
+  body, 90-day audit retention (configurable) and per-Tool call deadlines. The defaults are:
+  - an unspecified effect class is `nonrepeatable`;
+  - an unavailable ledger fails closed;
+  - no multi-host `nonrepeatable` in the first release;
+  - no automatic reuse of an abandoned result.
+
+  Required:
+  - **Remote effects.** A dead Worker, an expired client timeout or a `failed` row is no proof
+    that a remote effect cannot still complete. `not_happened` needs backend evidence: an
+    authoritative check by the service, or, for local process effects, the whole process tree
+    gone and the external resource checked. Separate the client wait limit from the point after
+    which the external operation can no longer complete.
+  - **Ledger completeness.** The committed watermark cannot detect a lost uncommitted reservation
+    (reserved, invoked, crashed, then the ledger restored to the watermark), nor a loss caused by
+    a rollback. Fail closed whenever completeness cannot be established. Backup sets are taken
+    with effects stopped and record a consistent Engine and ledger recovery range. With an
+    unconfirmed gap, consider effects that a restore removed too. A new empty ledger does not
+    restore safety by itself.
+  - **Resolution across two stores.** One authoritative decision point; the other side updated
+    by a durable outbox, idempotently per resolution id, and reconciled after a failure. No
+    dangerous retry until the resolution is settled.
+  - **Provenance.** Intent, effect and result provenance reported separately: an intent can
+    remain while its result commit is rolled back.
+  - **Retention.** A call identity stays while it can become executable again: through a
+    supported restore point, or a live executor's retry path. 90 days alone never removes one.
+  - **Classes in the ledger.** Per class:
+    - `nonrepeatable`: at most one invocation per identity;
+    - `deduplicated`: repeats only within the verified service contract and its TTL;
+    - `idempotent`: repeats allowed, every attempt recorded with its provenance;
+    - `read`: no external change.
+
+    The ledger records attempts apart from the `UNIQUE(call_id)` reservation.
+  - **Retained result bodies** are restricted operational data, under a retention and privacy
+    policy, and can be disabled per package.
+- **Package switch revision 2:** C2, C4 and C5 approved, with these conditions.
+  - **C2:**
+    - the new credential is issued or handed to Workers only after `fencing` completes;
+    - concurrent switches are excluded, with a generation check;
+    - a switch completes even when no executor of the new version exists;
+    - it resumes even when Core's own Workers (the Configurator's) are replaced mid-switch.
+  - **C4:**
+    - uninstall does not end executors; `unhostable` executors and their tasks are shown in the
+      Console and package tool before removal;
+    - purge requires: unreferenced by current executors and supported restore points; not needed
+      by retained backups; a quiesced boundary in which no new credential can be added;
+    - the quiesced boundary is verified, including the unrestricted `worker_token_file` path.
+  - **C5:** a logical restore is distinct from disaster recovery, in which the store, its
+    credential table included, returns to a backup. Disaster recovery needs a recovery bootstrap
+    that keeps old tokens from becoming valid again.
+- **C3: Option A.**
+  - Each Provider gets a dedicated administrative capability at creation. Withdraw and allow are
+    committed Provider state, accepted only through it, and refused on a service channel.
+  - The policy is versioned, with acknowledgements.
+  - Dynamically created Providers inherit the current policy.
+  - The capability and the policy come back together with a restore.
+  - A withdrawal is complete when every managed Provider has acknowledged it. A provisioning
+    admitted before that is handled as `unhostable` (C4).
+  - No Configurator query on every provisioning.
+- **E-10:** continue on its branch, with criteria E10-01…E10-10:
+  - disabling a credential and revoking its rights atomic;
+  - every race of commit, acquire and renew against disable;
+  - one policy seen by every Engine;
+  - kept across restarts;
+  - never revived by a restore;
+  - no other credential can use a right;
+  - a name or token hash never reused;
+  - no bypass through the unrestricted legacy token;
+  - the initial migration;
+  - no reuse of an old credential after disaster recovery.
+
+  The Engine stays package-agnostic.
+- **G1:** the ENG-03 and E-08 results are accepted.
+  - The current measuring machine is the benchmark reference environment. Release candidates are
+    re-measured on it with other work stopped. The floors are never lowered for variance.
+    `scripts/perf-check.sh` is a required release-qualification step.
+  - The remaining store items are to be confirmed: receipt, input/output and WAL corruption, and
+    power loss.
+  - E-01's status is to be updated (`expected_generation` is required by the API).
+- **Engine `develop`:**
+  - After the G1 review, the freeze ends: keep the current `develop` commit (`72f87bd`) as a
+    reproducible reference point, merge G1, then rebase E-10 and SDK P0 onto it and test them
+    in full. Integrated Engine, SDK and SEL qualification follows; a stable tag comes only after
+    it.
+  - Merging into `develop` is separate from approving a release.
