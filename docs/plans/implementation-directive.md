@@ -374,8 +374,9 @@ pass. A safety failure cannot be outweighed by results elsewhere.
 
 ##### Where things stand (checked 2026-12-16)
 
-**Formal 0.1.2.** Draft on `feature/distributed-realization`, at `6ff47db`. It is not merged into
-`develop` and not tagged. The SEL contracts now carry the changes F.6 asked for:
+**Formal 0.1.2.** Released: tag `v0.1.2`, final commit `1912d7b`, which replaces the preliminary
+`a2ff65c`. Complete and frozen for the first production system: it changes only for a demonstrated
+and approved mathematical deficiency. The SEL contracts now carry the changes F.6 asked for:
 - **T0′ (key release):** a `done` result may be removed once its key is released. An `intent` is
   never removed. A released key takes no new entry (SEL-3 item 6).
 - **T0″ (closed ends):** settled results may be removed once the end's channel is closed. A
@@ -386,8 +387,10 @@ pass. A safety failure cannot be outweighed by results elsewhere.
 - **New theory:** D13 (forget, horizon, base) and D14–D15 (commutation, locality, distributed
   segments).
 
-The release notes report: `lake build` (206 jobs), 979 axiom reports showing only `propext` and
-`Quot.sound`, and `leanchecker` exit 0. I have not run these myself. Known limit: a released key's
+The final release adds the SEL10 and SEL11 contracts over a whole life (SEL-18, observed
+resolutions), a coverage audit (`audit/coverage.py`, G0 F-02) and a generator of execution vectors
+(`lean/Vectors.lean`, G0 F-05). Its release notes report: `lake build` (218 jobs), 1,065 axiom reports
+showing only `propext` and `Quot.sound`, and `leanchecker` exit 0. Known limit: a released key's
 unsettled `intent` is kept, and reclaiming it would need a contract that is not in 0.1.2.
 
 **Engine 0.1.2.** Draft on `feature/v0.1.2`, at `8dbfe0f`. It includes `feature/bounded-history`.
@@ -544,7 +547,8 @@ implementation. Revision 3 of `request-identity.md` (entelia-sel `87534a1`) answ
 
 Tests at `87534a1`: 45 tests, 12 guards pass, 33 `xfail` strict, all failing with `--runxfail` at
 their defect or missing feature. The pin moved to Formal `v0.1.2` (`a2ff65c`, `4a2e0ba`): the same Lean
-as `6ff47db` but two doc comments.
+as `6ff47db` but two doc comments. The final release of `v0.1.2` is `1912d7b`; SEL10 and SEL11 differ
+from `a2ff65c`, and conformance to them is still open.
 
 **E-09 (Engine, PR #54, merged into `develop` at `49ce692`).** `submit_input` takes an optional
 `expected_generation`: checked in the write transaction (`409 generation_changed`, nothing stored);
