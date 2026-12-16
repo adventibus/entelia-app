@@ -1,4 +1,5 @@
-"""``entelia-runtime local``: the whole system on this machine, until SIGTERM or SIGINT. On stdout, one
+"""``entelia-runtime keys | engine | web | serve-worker <pool>``: one part of a server deployment
+(``server``). ``entelia-runtime local``: the whole system on this machine, until SIGTERM or SIGINT. On stdout, one
 JSON object a line: ``{"url": …}`` once (the app's address with the person's token: for the program
 that started this one, not for a log), ``{"log": …}``, or ``{"error": …}`` and a non-zero exit."""
 
@@ -41,6 +42,12 @@ def local(a: argparse.Namespace) -> int:
     return 0
 
 
+def server(a: argparse.Namespace) -> int:
+    from . import server as parts
+    return {"keys": parts.keys, "engine": parts.engine, "web": parts.web,
+            "serve-worker": lambda: parts.serve_worker(a.pool)}[a.cmd]()
+
+
 def _until_gone(pid: int, stopping: threading.Event) -> None:
     """Stops when the program that started this one is gone (the app crashed)."""
     while not stopping.wait(1.0):
@@ -76,6 +83,11 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("token", type=Path, help="the file of its Worker token")
     w.add_argument("config", type=Path, help="worker.json")
     w.set_defaults(run=worker)
+    for name in ("keys", "engine", "web", "serve-worker"):
+        q = sub.add_parser(name)
+        if name == "serve-worker":
+            q.add_argument("pool", choices=sorted(POOLS))
+        q.set_defaults(run=server)
     a = ap.parse_args(argv)
     return a.run(a)
 

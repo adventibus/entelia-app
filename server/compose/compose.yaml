@@ -1,0 +1,55 @@
+# Entelia on one server: docker compose up -d (server/README.md). Put TLS in front of `web`.
+name: entelia
+x-part: &part
+  image: ${ENTELIA_IMAGE:-entelia-app:dev}
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/run/entelia:mode=0700,uid=10001,gid=10001", "/tmp"]
+  depends_on: {keys: {condition: service_completed_successfully}}
+  volumes:
+    - ./deployment.yaml:/etc/entelia/deployment.yaml:ro
+    - ./secrets:/etc/entelia/secrets:ro
+    - keys:/var/lib/entelia/keys:ro
+services:
+  keys:  # makes the deployment's own secrets once
+    <<: *part
+    restart: "no"
+    depends_on: []
+    command: keys
+    volumes: ["keys:/var/lib/entelia/keys"]
+  engine:
+    <<: *part
+    command: engine
+    volumes:
+      - ./deployment.yaml:/etc/entelia/deployment.yaml:ro
+      - ./secrets:/etc/entelia/secrets:ro
+      - keys:/var/lib/entelia/keys:ro
+      - engine:/var/lib/entelia/engine
+  web:
+    <<: *part
+    command: web
+    ports: ["${ENTELIA_BIND:-127.0.0.1:8080}:8080"]
+    volumes:
+      - ./deployment.yaml:/etc/entelia/deployment.yaml:ro
+      - ./secrets:/etc/entelia/secrets:ro
+      - keys:/var/lib/entelia/keys:ro
+      - engine:/var/lib/entelia/engine
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/readyz')"]
+      interval: 5s
+      start_period: 60s
+  control: {<<: *part, command: serve-worker control}
+  agents: {<<: *part, command: serve-worker agents}
+  tools:  # the Workspace, the Sandbox and the tool servers
+    <<: *part
+    command: serve-worker tools
+    volumes:
+      - ./deployment.yaml:/etc/entelia/deployment.yaml:ro
+      - ./secrets:/etc/entelia/secrets:ro
+      - keys:/var/lib/entelia/keys:ro
+      - data:/var/lib/entelia/data
+    # bubblewrap makes its own namespaces, which Docker's default profiles forbid
+    security_opt: ["no-new-privileges:true", "seccomp:unconfined", "apparmor:unconfined"]
+volumes: {keys: {}, engine: {}, data: {}}

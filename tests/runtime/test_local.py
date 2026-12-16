@@ -108,7 +108,7 @@ def test_secrets_are_written_and_never_read_back(app, model):
     assert "key-of" not in shown and json.loads(shown)["model"]["has_key"] is True
     for f in ("settings.json", "worker.json", "mcp.json"):
         assert "key-of" not in (app.home / f).read_text()
-    assert oct((app.home / "secrets.json").stat().st_mode & 0o777) == "0o600"
+    assert oct((app.home / "my-secrets.json").stat().st_mode & 0o777) == "0o600"
     # a change of another field keeps the key; a change of the address does not send it elsewhere
     assert app.set(model={"driver": "openai-compatible", "model": "m2", "endpoint": model.url}).json()["model"]["has_key"]
     assert not app.set(model={"driver": "openai-compatible", "model": "m2", "endpoint": model.url + "/"}).json()["model"]["has_key"]

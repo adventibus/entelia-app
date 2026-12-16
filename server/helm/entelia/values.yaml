@@ -1,0 +1,29 @@
+image: {repository: entelia-app, tag: "", pullPolicy: IfNotPresent}  # tag: the chart's appVersion if empty
+imagePullSecrets: []
+
+# deployment.yaml (common/runtime entelia_runtime.server); engine and gateway are filled in
+deployment:
+  oidc: {issuer: "", client_id: ""}  # required: the identity provider, as browsers and pods both reach it
+  users: "*"
+  model: null       # {driver: openai-compatible, model: …, endpoint: …, secret: <a key of existingSecret>}
+  mcp_servers: {}
+  sandbox: "off"    # bwrap needs sandboxUnconfined and nodes that allow user namespaces
+  # storage: {driver: s3, endpoint: …, bucket: …}
+
+existingSecret: ""  # the operator's secrets, one key each, named by `secret:` above
+# The deployment's own keys. Empty: made at the first install and kept (with GitOps tools, which
+# render without the cluster, make the Secret yourself: server/README.md).
+existingKeys: ""
+
+sandboxUnconfined: false  # the tools pod without seccomp and AppArmor profiles, for bwrap
+persistence:
+  engine: {size: 20Gi, storageClass: ""}  # the journal
+  data: {size: 20Gi, storageClass: ""}    # the users' files (unused with S3 storage)
+replicas: {control: 1, agents: 1}
+resources:
+  engine: {requests: {cpu: 250m, memory: 256Mi}, limits: {memory: 2Gi}}
+  web: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+  control: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+  agents: {requests: {cpu: 250m, memory: 256Mi}, limits: {memory: 1Gi}}
+  tools: {requests: {cpu: 250m, memory: 256Mi}, limits: {memory: 2Gi}}
+ingress: {enabled: false, className: "", host: "", tlsSecret: "", annotations: {}}

@@ -32,8 +32,9 @@ def policy_header(issuer: str | None) -> str:
 
 
 def serve(gateway: Gateway, ui: Path, config: dict[str, Any], host: str, port: int,
-          local: Local | None = None) -> ThreadingHTTPServer:
-    """The server, bound and not yet serving. ``config`` is ``/config.json``'s answer."""
+          local: Local | None = None, ready: Callable[[], bool] = lambda: True) -> ThreadingHTTPServer:
+    """The server, bound and not yet serving. ``config`` is ``/config.json``'s answer; ``ready``
+    answers ``/readyz`` (``/healthz``: this process answers)."""
     files = {"/" + p.relative_to(ui).as_posix(): p for p in ui.rglob("*") if p.is_file()}  # only these are served
     index = files.get("/index.html")
     if index is None:
@@ -56,6 +57,8 @@ def serve(gateway: Gateway, ui: Path, config: dict[str, Any], host: str, port: i
                 return super()._do(method)
             if path == "/healthz":
                 return self._send(200, "text/plain; charset=utf-8", b"ok\n", "no-store")
+            if path == "/readyz":
+                return self._send(*((200, "text/plain", b"ready\n") if ready() else (503, "text/plain", b"starting\n")), "no-store")
             if path == "/config.json":
                 return self._json(200, config)
             if path.startswith("/local/") and local is not None:

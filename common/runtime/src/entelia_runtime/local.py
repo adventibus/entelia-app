@@ -2,8 +2,8 @@
 machine, for one person (``me``). A part that exits is started again; the system's state is the
 Engine's, so work resumes from its last commit.
 
-The home folder: ``settings.json`` (the choices, ``config``), ``secrets.json``, ``local.token``,
-``server/`` (the Engine's store), ``workspace/users/me/`` (the person's files), ``logs/``.
+The home folder: ``settings.json`` (the choices, ``config``), ``my-secrets.json``, ``local.token``,
+``keys/``, ``server/`` (the Engine's store), ``workspace/users/me/`` (the person's files), ``logs/``.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from typing import Any, Callable
 import httpx
 
 from . import bootstrap, config
-from .config import POOLS, Deployment, SettingsError, once, write
+from .config import POOLS, Deployment, SettingsError, engine_files, engine_init, make_keys, once, write
 
 PRINCIPAL = "me"
 LOG_BYTES = 10 << 20  # a log larger than this at a part's start is kept as one older file
@@ -75,7 +75,7 @@ class Supervisor:
 
     def public_settings(self) -> dict:
         """The choices without secrets: for each, only whether one is set."""
-        s, kept = self.settings(), self.d.secrets()
+        s, kept = self.settings(), self.d.kept()
         shown = {k: v for k, v in s.items() if k not in ("model", "mcp_servers")}
         hide = lambda v: {**{k: x for k, x in v.items() if k != "secret"}, "has_key": v.get("secret") in kept}  # noqa: E731
         seen = self.home / "mcp-state.json"  # what the hub last found of each server; none before it looked
@@ -132,7 +132,7 @@ class Supervisor:
                 config.check(s)
             except SettingsError as e:
                 return 400, {"error": "settings", "detail": str(e)}
-            self.d.keep_secrets(changed)
+            self.d.keep(changed)
             write(self.home / "settings.json", json.dumps(s, indent=1), private=True)
             self.d.choices = s
             (self.home / "mcp-state.json").unlink(missing_ok=True)
@@ -162,12 +162,12 @@ class Supervisor:
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
     def _start_engine(self) -> None:
-        self._spawn("engine", [str(self.server_bin), "serve", "--config", "server.toml"], self.d.server_dir)
+        self._spawn("engine", [str(self.server_bin), "serve", "--config", "server.toml"], self.home / "server")
 
     def _start_worker(self, pool: str) -> None:
         self._spawn(f"worker-{pool}", [
             self.d.python, "-m", "entelia_runtime", "worker", pool, self.d.engine,
-            str(self.d.token_dir / "worker.token"), str(self.home / "worker.json")])
+            str(self.d.keys / "worker.token"), str(self.home / "worker.json")])
 
     def _start(self, name: str) -> None:
         self._start_engine() if name == "engine" else self._start_worker(name.removeprefix("worker-"))
@@ -229,7 +229,10 @@ class Supervisor:
 
         from .web import Local, serve
         self._lock()
+        (self.home / "logs").mkdir(exist_ok=True)
+        make_keys(self.d.keys)
         self.d.prepare()
+        self.d.prepare_data()
         (self.home / "workspace" / "users" / PRINCIPAL).mkdir(exist_ok=True)
         token = once(self.home / "local.token", lambda: secrets.token_urlsafe(32))
         write(self.home / "users.json", json.dumps({token: PRINCIPAL}), private=True)
@@ -241,7 +244,8 @@ class Supervisor:
         self.d.engine, self.d.gateway = f"http://127.0.0.1:{engine_port}", f"http://127.0.0.1:{web_port}"
         self.d.choices = self.settings()
         self.d.write_worker()
-        self._engine_files(engine_port)
+        engine_files(self.home / "server", self.d.keys, self.d.aliases, f"127.0.0.1:{engine_port}")
+        engine_init(self.server_bin, self.home / "server")
         self._start_engine()
         gateway = Gateway(self.d.gateway_config())
         gateway.alias_token("sessions")
@@ -255,19 +259,6 @@ class Supervisor:
         threading.Thread(target=self._build, args=(admin,), daemon=True).start()
         return f"{self.d.gateway}/#token={token}"
 
-    def _engine_files(self, port: int) -> None:
-        d = self.d.server_dir
-        write(d / "server.toml", "\n".join([
-            "[store]", 'path = "state.db"', "[server]", f'listen = "127.0.0.1:{port}"',
-            'exposure_token_file = "exposure.token"', "[lease]", "reaper_interval_ms = 500", ""]))
-        if not (d / "state.db").exists():
-            from entelia_core.bootstrap import m0
-            write(d / "m0.json", json.dumps(m0()))
-            made = subprocess.run([str(self.server_bin), "init", "--initial", "m0.json", "--config", "server.toml"],
-                                  cwd=d, capture_output=True, text=True)
-            if made.returncode:
-                raise RuntimeError(f"the Engine's store could not be made: {made.stderr[-1000:]}")
-
     def _wait_engine(self) -> None:
         deadline = time.monotonic() + 60
         while True:
@@ -276,12 +267,10 @@ class Supervisor:
                 log = (self.home / "logs" / "engine.log").read_text(errors="replace")
                 raise RuntimeError(f"the Engine exited ({p.returncode}): {log[-1000:]}")
             try:
-                if (self.d.token_dir / "exposure.token").exists() and httpx.get(self.d.engine + "/", timeout=1):
-                    return
+                httpx.get(self.d.engine + "/", timeout=1)  # any answer
+                return
             except httpx.TransportError:
                 pass
-            except ValueError:
-                return
             if time.monotonic() > deadline:
                 raise TimeoutError("the Engine did not start")
             time.sleep(0.1)
@@ -289,15 +278,11 @@ class Supervisor:
     def _build(self, admin: str) -> None:
         driver = (self.d.choices.get("storage") or {}).get("driver", "filesystem")
         try:
-            bootstrap.build(self.d.engine, admin, lambda: self._stages(driver))
+            bootstrap.build(self.d.engine, admin, self.definition, driver)
             self.built = True
         except Exception as e:  # noqa: BLE001 — shown to the person
             self.error = f"{type(e).__name__}: {e}"
             self.log(self.error)
-
-    def _stages(self, driver: str) -> list[list[dict]]:
-        from entelia_core.bootstrap import bootstrap as stages
-        return stages(bootstrap.plan(self.definition, driver))
 
     def stop(self) -> None:
         self.stopping.set()
