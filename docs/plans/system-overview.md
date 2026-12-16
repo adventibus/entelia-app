@@ -20,7 +20,7 @@ profiles of the same system.
 
 | Layer | What it is | Repository | State |
 |---|---|---|---|
-| Formal | the mathematics: Foundations M0–M5, EM, DEM, SEM, CEM, Core, SEL; Lean proofs | `entelia-formal` | **v0.1.2 released** (tag `v0.1.2`, `a2ff65c`, 2026-12-16) |
+| Formal | the mathematics: Foundations M0–M5, EM, DEM, SEM, CEM, Core, SEL; Lean proofs | `entelia-formal` | **v0.1.2 released** (tag `v0.1.2`, final commit `1912d7b`, 2026-12-16; complete and frozen) |
 | Engine | the execution contract (CEM) as a server: rights, commits, journal, restore, forget, inputs/outputs; SQLite store; oracle and history checker | `entelia` | 0.1.2 **beta** on `develop` (`37c561b`), no tag; E-09 on `feature/input-fence` (`6201eea`) |
 | SDK | Python (primary), TypeScript, Rust clients; the program model (Core C9) | `entelia` | with the Engine |
 | SEL | standard programs as Worker Packages: core, session (User executor, gateway), agent, auth, interaction, mcp, model, sandbox, workspace; conformance checkers; reference deployment | `entelia-sel` | `chore/executor-packages` (`4a2e0ba`); no main, no tags |
@@ -270,11 +270,10 @@ SEL-side follow-ups: typed nested state in the Agent; `Server`'s duck typing on 
 
 ## 6. Known caveats
 
-- **Workspace W0 mismatch.** Formal v0.1.2's W0 forbids forgetting the scope of a closed end,
-  which the SEL's `Forgets` does. The Formal session's proposal (entelia-formal
-  `docs/sel-lifecycle-review`, not approved) changes W0 to allow it. Until then it is a known
-  mismatch in the contract table.
-- **SEL-03 §5 Formal text** is superseded by that same proposal, pending the user's decision. The
+- **Workspace W0.** The final Formal v0.1.2 (`1912d7b`) allows the scope of a closed end to be
+  removed, which the preliminary release did not. Whether the SEL's `Forgets` meets the final W0 is
+  still to be checked.
+- **SEL-03 §5 Formal text** is superseded by the SEL10 contract of the final Formal v0.1.2. The
   implementation follows its points: identity and responder last as long as the T0 record entry;
   SEL-18 uniqueness is over the whole retained history; the asker's `responders` is apart from
   U's own policy.
