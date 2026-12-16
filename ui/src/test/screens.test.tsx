@@ -152,17 +152,27 @@ describe("a conversation", () => {
   });
 
   it.each([
-    ["not archived", true],
-    ["already archived", false],
-  ])("leaves it to the person to repeat a message a restore made unknown (%s)", async (_n, lost) => {
+    ["not archived", "lost"],
+    ["already archived", "read"],
+    ["archived, and read after the restore was seen", "late"],
+  ])("leaves it to the person to repeat a message a restore made unknown (%s)", async (_n, archived) => {
     gw.agent = () => null;
     await enter();
+    const archive = gw.archive.bind(gw);
+    const late: Parameters<typeof archive>[] = [];
+    if (archived !== "read") gw.archive = (...a) => void late.push(a);
     await say("pay the bill");
     await waitFor(() => expect(gw.posts("message")).toHaveLength(1), slow);
-    if (lost) gw.files.clear();
-    else await waitFor(() => expect(useApp.getState().conversations["session0/alloc.1.0.5"]!.events).toHaveLength(1), slow);
+    gw.archive = archive;
+    if (archived === "read") await waitFor(() => expect(useApp.getState().conversations["session0/alloc.1.0.5"]!.events).toHaveLength(1), slow);
     gw.restore();
     await screen.findByText(/Unknown: the system was restored/, {}, slow);
+    if (archived === "late") {
+      for (const a of late) gw.archive(...a);
+      await core.refresh("session0/alloc.1.0.5");
+      await screen.findByText(/Unknown: the system was restored after this was sent\. What is shown here/, {}, slow);
+      expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    }
     await new Promise((r) => setTimeout(r, 500));
     expect(gw.posts("message")).toHaveLength(1);
     gw.agent = (t) => ({ ok: { text: `echo: ${t}` } });
@@ -192,6 +202,21 @@ describe("a conversation", () => {
     await waitFor(() => expect(gw.posts("stop")).toHaveLength(1), slow);
     gw.finish("session0", "message", { ok: { text: "stopped" } });
     await screen.findByText("Stopped.", {}, slow);
+  });
+
+  it("is not at work when a result comes after the end of a stopped turn", async () => {
+    const at = ["session0", "alloc.1.0.5"] as const;
+    gw.session();
+    gw.archive(...at, { kind: "user", text: "ask" });
+    gw.archive(...at, { kind: "assistant", text: "", calls: [{ id: "c", name: "ui__ask", input: { question: "?" } }] });
+    gw.archive(...at, { kind: "answer", text: "stopped" });
+    gw.archive(...at, { kind: "result", cid: "c", content: { ok: { answer: "late" } } });
+    location.hash = "#token=tok";
+    await core.start();
+    render(<App />);
+    fireEvent.click(await screen.findByRole("link", { name: /ask/ }, slow));
+    await screen.findByText("Stopped.", {}, slow);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
   it("is ended after a question in the page, and stays readable", async () => {
@@ -263,8 +288,40 @@ describe("Needs you", () => {
     await enter();
     location.hash = "#/needs";
     await screen.findByText(/bob answered: “the first”/, {}, slow);
-    expect(screen.getByText(/No longer asked/)).toBeTruthy();
+    expect(screen.queryByText("Still there?")).toBeNull();
     expect(screen.queryByRole("button", { name: "Answer" })).toBeNull();
+  });
+
+  it.each([
+    ["resolved", { status: "already_resolved", resolution: { answer: "the first", by: "bob" } }, /bob answered: “the first”\. Your answer was not used/],
+    ["resolved, not for this person to see", { status: "already_resolved" }, /Already answered\. Your answer was not used/],
+    ["withdrawn", { status: "withdrawn" }, /No longer asked.*Your answer was not used/],
+  ])("shows how the question was settled when the answer came too late (%s)", async (_n, observation, text) => {
+    ask("Which one?");
+    await enter();
+    location.hash = "#/needs";
+    fireEvent.change(await screen.findByLabelText("Your answer", {}, slow), { target: { value: "mine" } });
+    gw.late = observation;
+    fireEvent.click(await button("Answer"));
+    await screen.findByText(text, {}, slow);
+    const [sent] = Object.values(gw.session().requests).filter((r) => r.op === "respond");
+    expect(sent === undefined || sent.status === "accepted").toBe(true); // never done, and nothing waits for it
+    await waitFor(() => expect(Object.values(gw.session().requests).some((r) => r.op === "respond")).toBe(false), slow); // released
+  });
+
+  it("shows a plan's whole reasons though the question has them shortened", async () => {
+    const why = "회의록을 정리해서 저장합니다. ".repeat(6).trim();
+    gw.agent = (_t, s, c) => {
+      setTimeout(() => gw.archive(s, c, { kind: "assistant", text: "", calls: [{ id: "p", name: "plan__propose", input: { steps: [{ tool: "workspace__write", why }] } }] }), 5);
+      return null;
+    };
+    await enter();
+    await say("plan it");
+    await waitFor(() => expect(gw.posts("message")).toHaveLength(1), slow);
+    ask("The agent proposes this plan:\n1. workspace__write: {'truncated': '\"\\\\ud68c', 'chars': 700}\nApprove it? Answer yes or no (with what to change).");
+    await screen.findByText("Approve this plan?", {}, slow);
+    await screen.findByText((t) => t.includes(why), {}, slow);
+    expect(screen.queryByText(/truncated/)).toBeNull();
   });
 
   it("asks before it takes the place of another device", async () => {

@@ -216,6 +216,11 @@
 }
 .banner > span,
 .strip > span,
+.confirm-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
 .confirm-text {
   flex: 1 1 240px;
 }
@@ -547,6 +552,9 @@ a.btn:hover {
 }
 .needs-item + .needs-item {
   margin-top: var(--space-5);
+}
+.needs-item > .meta {
+  margin-bottom: var(--space-2);
 }
 .needs-from {
   display: block;
@@ -907,6 +915,11 @@ a.btn:hover {
   }
   .page-back {
     margin-left: -6px;
+  }
+  /* the arrow goes back; the name gets the room */
+  .page-back ~ * .crumbs > :not(:last-child),
+  .crumbs > :last-child:not(:first-child) > [aria-hidden] {
+    display: none;
   }
   .column {
     padding: var(--space-4) var(--space-4) var(--space-6);

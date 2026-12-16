@@ -45,6 +45,15 @@ describe("lanes", () => {
     expect(gw.posts("file").map((b) => b.seq).sort()).toEqual([0, 1, 2, 3]);
   });
 
+  it("puts a message into the lane for files when there is room for no other", async () => {
+    gw.maxWorkLanes = 1;
+    const c = client();
+    expect(await c.request(read())).toMatchObject({ kind: "done" });
+    const conversation = ((await c.request({ op: "open" })) as { result: { ok: { conversation: string } } }).result.ok.conversation;
+    expect(conversation).toBeTruthy();
+    expect(Object.keys(gw.session().lanes)).toHaveLength(1);
+  });
+
   it("goes on in a new lane when one is full", async () => {
     gw.laneSize = 2;
     const c = client();

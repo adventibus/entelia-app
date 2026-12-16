@@ -10,6 +10,10 @@ import "./styles/base.css";
 import "./styles/app.css";
 
 void core.start();
+// the installation's link opened in a tab that already shows it: only the fragment changes
+window.addEventListener("hashchange", () => {
+  if (location.hash.startsWith("#token=")) location.reload();
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

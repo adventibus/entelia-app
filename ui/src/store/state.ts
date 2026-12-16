@@ -92,6 +92,8 @@ export interface State {
   conversations: Record<string, Conversation>;
   prompts: SessionPrompt[];
   actions: Record<string, PromptAction>;
+  /** Open questions whose conversation was looked for and not found. */
+  homeless: string[];
   live: Record<string, Live>;
   /** This user's control lane is held by another device or tab. */
   control: { session: string; lane: string } | null;
@@ -116,6 +118,7 @@ export const initial: State = {
   conversations: {},
   prompts: [],
   actions: {},
+  homeless: [],
   live: {},
   control: null,
   lanesFull: null,
@@ -123,31 +126,20 @@ export const initial: State = {
 
 export const useApp = create<State>(() => initial);
 
+/** Its last turn has no end yet. (A result may still come after the end of a turn that was stopped.) */
+export const unanswered = (c: Conversation): boolean =>
+  c.events.length > 0 && !c.events.slice(c.events.findLastIndex((e) => e.kind === "user") + 1).some((e) => e.kind === "answer");
+
 /** Work goes on in it: a message without its answer, or a turn the transcript has not ended. */
 export function working(c: Conversation): boolean {
   if (c.sends.some((s) => s.state === "sending" || s.state === "taken")) return true;
-  const last = c.events.at(-1);
-  return !c.closed && last !== undefined && last.kind !== "answer" && last.seq !== c.idleAt;
+  return !c.closed && unanswered(c) && c.events.at(-1)!.seq !== c.idleAt;
 }
 
 export const sessionLive = (s: Pick<State, "sessions">, session: string): boolean => s.sessions.some((x) => x.session === session && !x.ended);
 
 /** New messages can be sent to it. */
 export const open = (s: Pick<State, "sessions">, c: Conversation): boolean => !c.closed && (c.id === null || sessionLive(s, c.session));
-
-export const liveFor = (s: Pick<State, "live" | "conversations" | "sessions">, c: Conversation): Live => {
-  const live = s.live[c.session] ?? NOTHING;
-  if (live.last === null || !working(c)) return NOTHING;
-  const start = c.events.findLast((e) => e.kind === "user")?.seq;
-  const others = Object.values(s.conversations).filter((x) => x.session === c.session && x.key !== c.key && working(x));
-  // The stream names the turn but not the conversation (the API has no field for it): with one at
-  // work it is this one's; with several, only a turn number that no other has.
-  const turn = others.length === 0 ? live.last : start;
-  if (turn === undefined || (start !== undefined && turn < start)) return NOTHING;
-  if (others.some((x) => x.events.findLast((e) => e.kind === "user")?.seq === turn)) return NOTHING;
-  const segments = live.turns.get(turn);
-  return segments ? { turns: new Map([[turn, segments]]), last: turn } : NOTHING;
-};
 
 /** Newest first. Ids come from the Engine's rights, which only count up (`alloc.<right>.…`). */
 export function byNewest(a: Conversation, b: Conversation): number {

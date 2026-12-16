@@ -108,6 +108,6 @@ export async function admin<T>(home: string, method: string, path: string, body?
     headers: { Authorization: `Bearer ${readFileSync(join(home, "keys/admin.token"), "utf8").trim()}`, "Content-Type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
   return (await r.json()) as T;
 }

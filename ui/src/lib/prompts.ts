@@ -56,13 +56,21 @@ export function outstanding(events: TranscriptEvent[]): ToolCall[] {
   return turn.flatMap((e) => (e.kind === "assistant" ? e.calls.filter((c) => !done.has(c.id)) : []));
 }
 
+/** A step's reason that the Agent shortened (by the length of its JSON, so soon for non-Latin text): the
+ * question then has the shortened value as Python writes it. */
+export const shortened = (why: string): boolean => why.startsWith("{'truncated': ");
+
 /** Whether `call` is what the prompt is about. The API does not say which conversation asks. */
 export function asks(call: ToolCall, p: Pick<Prompt, "question">): boolean {
   const ask = readPrompt(p.question);
   if (ask.kind === "approval") return call.name === ask.tool && (ask.input === null || same(ask.input, call.input));
   if (ask.kind === "plan") {
     const steps = call.input.steps;
-    return call.name === "plan__propose" && Array.isArray(steps) && steps.length === ask.steps.length && steps.every((s: { tool?: unknown }, i) => s?.tool === ask.steps[i]!.tool);
+    return call.name === "plan__propose" && Array.isArray(steps) && steps.length === ask.steps.length && steps.every((s: { tool?: unknown; why?: unknown }, i) => {
+      const { tool, why } = ask.steps[i]!;
+      const said = typeof s?.why === "string" ? s.why : "";
+      return s?.tool === tool && (said === why || shortened(why));
+    });
   }
   if (ask.kind === "authorize") return call.name.startsWith(`${ask.service}__`);
   return call.name === "ui__ask" && call.input.question === p.question;

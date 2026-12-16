@@ -8,12 +8,13 @@ import { claimSlot, forgetSlots, leaveSlots } from "../api/slots";
 import { follow } from "../api/stream";
 import type { Me, Outcome, Prompt, SessionInfo, LocalStatus, LaneView } from "../api/types";
 import { conversationOf } from "../lib/asking";
+import { received, writing } from "../lib/live";
 import { draft } from "../lib/drafts";
 import { limiter } from "../lib/limit";
-import { applyEvents, NOTHING } from "../lib/stream-text";
+import { NOTHING } from "../lib/stream-text";
 import { chain, isTranscriptFile, link, tips, title, type Link } from "../lib/transcript";
 import { errorOf, type LocalSettings } from "../settings/local";
-import { byNewest, initial, open, useApp, working, type Conversation, type Send, type State } from "./state";
+import { byNewest, initial, open, unanswered, useApp, working, type Conversation, type Send, type State } from "./state";
 import { message, outcomeError, refusal } from "./words";
 
 const set = useApp.setState;
@@ -372,7 +373,7 @@ export class Core {
     this.watched.set(session, stop);
     const signal = AbortSignal.any([stop.signal, this.stopped.signal]);
     void follow(this.http!, session, (events) => {
-      set((s) => ({ live: { ...s.live, [session]: applyEvents(s.live[session] ?? NOTHING, events) } }));
+      set((s) => ({ live: { ...s.live, [session]: received(s, session, events) } }));
       // an inference ended: its calls, or the answer, are being archived
       if (events.some((e) => "end" in e || "gap" in e)) this.refreshWorking(session);
     }, signal).catch(() => {});
@@ -390,7 +391,7 @@ export class Core {
           const mine = a.body.prompts.map((p) => ({ ...p, session }));
           const before = get().prompts.filter((p) => p.session === session);
           if (JSON.stringify(before) !== JSON.stringify(mine)) set((s) => ({ prompts: [...s.prompts.filter((p) => p.session !== session), ...mine] }));
-          void this.locate(session);
+          void this.locate(session).catch(() => {});
         }
       } catch (e) {
         if (signal.aborted) throw e;
@@ -413,10 +414,17 @@ export class Core {
     const known = here.filter((c) => c.load === "yes" && (working(c) || c.sends.length > 0));
     await Promise.all(known.map((c) => this.refresh(c.key)));
     for (const c of here.filter((x) => x.load === "no").sort(byNewest).slice(0, 12)) {
-      if (!lost().some((p) => fresh.some((f) => f.prompt === p.prompt))) return;
+      if (!lost().some((p) => fresh.some((f) => f.prompt === p.prompt))) break;
       await this.refresh(c.key);
       this.poll(c.key);
     }
+    // the call it is about is archived a moment after the question is asked
+    for (let i = 0; i < 4 && lost().length; i++) {
+      await sleep(700, this.stopped.signal);
+      await Promise.all(Object.values(get().conversations).filter((c) => c.session === session && c.load === "yes" && working(c)).map((c) => this.refresh(c.key)));
+    }
+    const left = new Set(lost().map((p) => p.prompt));
+    set((s) => ({ homeless: [...new Set([...s.homeless, ...fresh.map((p) => p.prompt).filter((p) => left.has(p))])] }));
   }
 
   private async signedInAgain(signal: AbortSignal): Promise<void> {
@@ -566,7 +574,7 @@ export class Core {
     this.listing ??= this.readList()
       .then(() => {
         set({ listed: true, listError: null });
-        for (const x of get().sessions) if (!x.ended) void this.locate(x.session);
+        for (const x of get().sessions) if (!x.ended) void this.locate(x.session).catch(() => {});
       })
       .catch((e) => {
         if (!isAbort(e) && !(e instanceof SignedOut)) set({ listed: true, listError: message(e) });
@@ -714,6 +722,7 @@ export class Core {
       // messages sent here, found in the transcript: shown there from now on
       const used = new Set(c.sends.flatMap((s) => (s.seq === undefined ? [] : [s.seq])));
       const known = c.events.at(-1)?.seq ?? -1;
+      let idleAt = c.idleAt;
       const fresh = events.filter((e) => e.kind === "user" && !used.has(e.seq) && (e.seq > known || c.load !== "yes"));
       let sends = c.sends.map((s) => {
         if (s.seq !== undefined || s.state === "refused" || s.state === "missing") return s;
@@ -722,11 +731,15 @@ export class Core {
         const j = c.load === "yes" ? fresh.findIndex((e) => e.kind === "user" && e.text === s.text) : i;
         if (j < 0) return s;
         const [e] = fresh.splice(j, 1);
-        return { ...s, seq: e!.seq, ...(s.state === "unconfirmed" || s.state === "unknown" ? { state: "taken" as const } : {}) };
+        // Being archived says that it was taken, so it confirms an unconfirmed one. It does not say what
+        // became of it: one that a restore made unknown stays so, unless its answer is there too.
+        const told = s.state === "unconfirmed" || (s.state === "unknown" && events.some((x) => x.kind === "answer" && x.seq > e!.seq));
+        if (s.state === "unknown" && !told) idleAt = events.at(-1)!.seq; // nobody works on it
+        return { ...s, seq: e!.seq, ...(told ? { state: "taken" as const } : {}) };
       });
       // a send is over once the transcript has its answer
       sends = sends.filter((s) => s.seq === undefined || !(s.state === "answered" || s.state === "taken") || !events.some((e) => e.kind === "answer" && e.seq > s.seq!) || (s.state === "answered" && hasUncertain(s.result)));
-      return { events, complete, head, tips: tips(have.values()).map((t) => ({ digest: t.digest, seq: t.event.seq })), load: "yes", progress: null, error: null, sends };
+      return { events, complete, head, tips: tips(have.values()).map((t) => ({ digest: t.digest, seq: t.event.seq })), load: "yes", progress: null, error: null, sends, idleAt };
     });
     const first = events[0];
     if (first?.kind === "user") this.titled(key, first.text);
@@ -736,7 +749,7 @@ export class Core {
 
   private forgetStream(session: string): void {
     const s = get();
-    if (s.live[session] && !Object.values(s.conversations).some((c) => c.session === session && working(c))) set({ live: { ...s.live, [session]: NOTHING } });
+    if (s.live[session] && writing(s, session).length === 0) set({ live: { ...s.live, [session]: NOTHING } });
   }
 
   private refreshWorking(session: string): void {
@@ -795,7 +808,7 @@ export class Core {
     const c = get().conversations[key];
     if (!c?.id) return;
     const label = randomId();
-    if (!Object.values(get().conversations).some((x) => x.session === c.session && working(x))) set((s) => ({ live: { ...s.live, [c.session]: NOTHING } }));
+    if (writing(get(), c.session).length === 0) set((s) => ({ live: { ...s.live, [c.session]: NOTHING } }));
     this.change(key, (x) => ({ sends: [...x.sends, { label, text, state: "sending" }] }));
     try {
       const client = await this.client(c.session);
@@ -808,7 +821,7 @@ export class Core {
         return draft.restore(key, text); // it outlives the page, which a new sign-in may leave
       }
       // the lane could not be had or the sign-in ended: the request was never submitted
-      this.sendChange(key, label, { state: "refused", error: e instanceof Unreachable ? "The server cannot be reached. The message was not sent." : message(e) });
+      this.sendChange(key, label, { state: "refused", error: e instanceof Unreachable ? "The server cannot be reached." : message(e) });
     }
   }
 
@@ -859,7 +872,8 @@ export class Core {
       for (const wait of [0, 400, 1_000, 2_500]) {
         await sleep(wait, this.stopped.signal);
         await this.refresh(key);
-        if (get().conversations[key]?.events.at(-1)?.kind === "answer") break;
+        const now = get().conversations[key];
+        if (!now || !unanswered(now)) break;
       }
       return;
     }
@@ -982,7 +996,13 @@ export class Core {
       if (out.kind === "missing") return act({ state: "unconfirmed" });
       if (out.kind === "unknown") return act({ state: "unknown" });
       client.consumed(label);
-      if (out.kind === "observed") return act({ state: out.observation.status === "withdrawn" ? "withdrawn" : "other" });
+      if (out.kind === "observed") {
+        // it did not win, and gets no result: the question is shown as it was settled
+        const { status, resolution } = out.observation;
+        const prompt = this.promptOf(label);
+        set((s) => ({ prompts: s.prompts.map((p) => (p.prompt === prompt && p.status === "pending" ? { ...p, status: status === "withdrawn" ? status : "resolved", ...resolution } : p)) }));
+        return act({ state: status === "withdrawn" ? "withdrawn" : "other" });
+      }
       if ("refused" in out.result) return act({ state: "refused", error: refusal(String(out.result.refused)) });
       const r = "ok" in out.result ? (out.result.ok as { answer?: unknown; by?: string }) : {};
       act({ state: r.by !== undefined && (r.by !== get().me?.principal || r.answer !== get().actions[this.promptOf(label)]?.answer) ? "other" : "done" });

@@ -2,7 +2,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// The host (entelia_local.web, or the test host) serves the bundle, /config.json and /v1 on one origin.
+// The host (entelia_runtime) serves the bundle, /config.json and /v1 on one origin.
 const host = process.env.ENTELIA_HOST_URL || "http://127.0.0.1:8090";
 
 export default defineConfig({

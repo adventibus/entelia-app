@@ -178,10 +178,22 @@ export class SessionClient {
     if (held && held.next < held.to) return Promise.resolve(held);
     let running = this.reserving.get(group);
     if (!running) {
-      running = this.reserve(group).finally(() => this.reserving.delete(group));
+      running = this.reserve(group)
+        .catch((e: unknown) => this.shared(group, e))
+        .finally(() => this.reserving.delete(group));
       this.reserving.set(group, running);
     }
     return running;
+  }
+
+  /** With no room for another lane a message goes into the one this client has for files: a person who
+   * closed one place to make room is not refused because the files took it. */
+  private async shared(group: Group, e: unknown): Promise<Lane> {
+    if (group !== "chat" || !(e instanceof Refused) || e.answer.error !== "lanes") throw e;
+    await this.reserving.get("files")?.catch(() => {});
+    const held = this.current.get("files");
+    if (!held || held.next >= held.to) throw e;
+    return held;
   }
 
   /** One reserve is repeated with the same id and `at` until it is granted; a 409 (another reserve took
@@ -377,6 +389,7 @@ export class SessionClient {
       if (!behind && !read) return;
       await this.o.sleep(this.o.pollMs);
     }
+    throw new Error("The session still holds earlier requests. Try again when the agent has finished.");
   }
 
   /** After `end`: everything settled in the session is released, other clients' lanes too (the person

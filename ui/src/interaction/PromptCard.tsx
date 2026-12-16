@@ -4,7 +4,7 @@ import { Button } from "../components/Button";
 import { TextArea } from "../components/Field";
 import { ExternalLink } from "../components/Markdown";
 import { draft } from "../lib/drafts";
-import { readPrompt, type Ask } from "../lib/prompts";
+import { readPrompt, shortened, type Ask } from "../lib/prompts";
 import { command, imperative, permission } from "../lib/tools";
 import { callOf } from "../lib/asking";
 import type { ToolCall } from "../api/types";
@@ -41,12 +41,14 @@ const SAID: Record<string, string> = { yes: "Allowed", no: "Not allowed" };
 function Settled({ p, ask, action }: { p: SessionPrompt; ask: Ask; action: PromptAction | undefined }) {
   const me = useApp((s) => s.me?.principal);
   if (p.status === "withdrawn") return <p className="prompt-state">No longer asked: the work it was for has stopped.{action && " Your answer was not used."}</p>;
+  // settled, but what was answered and by whom is not for this person to see
+  if (p.by === undefined) return <p className="prompt-state">Already answered.{action && action.state !== "done" && " Your answer was not used."}</p>;
   const answer = typeof p.answer === "string" ? p.answer : JSON.stringify(p.answer);
   const said = ask.kind === "question" ? `“${answer}”` : ask.kind === "authorize" ? (answer === "done" ? "Authorized" : "Refused") : (SAID[answer] ?? `“${answer}”`);
   return (
     <p className="prompt-state selectable">
       {p.by === me ? `You answered: ${said}` : `${p.by} answered: ${said}`}
-      {action?.state === "other" && p.by !== undefined && ". It was answered before yours arrived."}
+      {action?.state === "other" && ". Your answer was not used: this one came first."}
     </p>
   );
 }
@@ -73,6 +75,12 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
     if (text.trim() && !busy) answer(text.trim());
   };
 
+  // the question may have a step's reason shortened; the call has all of it
+  const why = (asked: string, i: number) => {
+    const said = (call?.input.steps as { why?: unknown }[] | undefined)?.[i]?.why;
+    return typeof said === "string" ? said : shortened(asked) ? "(reason too long to show here; see the conversation)" : asked;
+  };
+
   const title =
     ask.kind === "approval" ? permission(ask.tool) : ask.kind === "plan" ? "Approve this plan?" : ask.kind === "authorize" ? `Connect ${ask.service}?` : null;
 
@@ -87,7 +95,7 @@ export function PromptCard({ p }: { p: SessionPrompt }) {
           {ask.steps.map((s, i) => (
             <li key={i}>
               {imperative(s.tool)}
-              {s.why && <span className="secondary">: {s.why}</span>}
+              {why(s.why, i) && <span className="secondary">: {why(s.why, i)}</span>}
             </li>
           ))}
         </ol>

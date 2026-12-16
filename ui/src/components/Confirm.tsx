@@ -22,12 +22,14 @@ export function Confirm({ text, action, onConfirm, onClose }: { text: string; ac
   return (
     <div className="confirm" role="group" aria-label={text} onKeyDown={(e) => e.key === "Escape" && !busy && onClose()}>
       <span className="confirm-text">{error ?? text}</span>
-      <Button autoFocus small disabled={busy} onClick={onClose}>
-        Cancel
-      </Button>
-      <Button small variant="destructive" disabled={busy} onClick={() => void run()}>
-        {action}
-      </Button>
+      <span className="confirm-actions">
+        <Button autoFocus small disabled={busy} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button small variant="destructive" disabled={busy} onClick={() => void run()}>
+          {action}
+        </Button>
+      </span>
     </div>
   );
 }
