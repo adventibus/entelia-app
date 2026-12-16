@@ -41,12 +41,14 @@ const SAID: Record<string, string> = { yes: "Allowed", no: "Not allowed" };
 function Settled({ p, ask, action }: { p: SessionPrompt; ask: Ask; action: PromptAction | undefined }) {
   const me = useApp((s) => s.me?.principal);
   if (p.status === "withdrawn") return <p className="prompt-state">No longer asked: the work it was for has stopped.{action && " Your answer was not used."}</p>;
+  // settled, but what was answered and by whom is not for this person to see
+  if (p.by === undefined) return <p className="prompt-state">Already answered.{action && action.state !== "done" && " Your answer was not used."}</p>;
   const answer = typeof p.answer === "string" ? p.answer : JSON.stringify(p.answer);
   const said = ask.kind === "question" ? `“${answer}”` : ask.kind === "authorize" ? (answer === "done" ? "Authorized" : "Refused") : (SAID[answer] ?? `“${answer}”`);
   return (
     <p className="prompt-state selectable">
       {p.by === me ? `You answered: ${said}` : `${p.by} answered: ${said}`}
-      {action?.state === "other" && p.by !== undefined && ". It was answered before yours arrived."}
+      {action?.state === "other" && ". Your answer was not used: this one came first."}
     </p>
   );
 }

@@ -39,16 +39,25 @@ test("a lost connection is said, and the work is found again", async ({ page, co
   await expect(log(page).getByText(/echo: answered while away/)).toHaveCount(1, { timeout: 30_000 });
 });
 
-test("a message sent into a lost connection waits for the person", async ({ page, context }) => {
+test("a message whose confirmation did not come waits for the person, and is sent once", async ({ page }) => {
   await begin(page, "first");
   await idle(page);
-  await context.setOffline(true);
+  await page.route("**/requests", (r) => (r.request().postData()?.includes('"message"') ? r.abort() : r.fallback()));
   await say(page, "into the void");
   await expect(log(page).getByText(/No confirmation yet/)).toBeVisible();
-  await context.setOffline(false);
   await expect(log(page).getByText("It did not arrive.")).toBeVisible({ timeout: 45_000 });
+  await page.unroute("**/requests");
   await log(page).getByRole("button", { name: "Send again" }).click();
   await expect(log(page).getByText("echo: into the void (turn 2)")).toBeVisible();
+
+  // the request arrives and only its answer is lost: it is found, not sent again
+  await page.route("**/requests", async (r) => {
+    if (!r.request().postData()?.includes('"message"')) return r.fallback();
+    await r.fetch();
+    await r.abort();
+  });
+  await say(page, "taken all the same");
+  await expect(log(page).getByText("echo: taken all the same (turn 3)")).toHaveCount(1);
 });
 
 test("killed parts come back, and the work goes on", async ({ page }) => {
@@ -72,7 +81,9 @@ test("after a restore an unfinished message is unknown, and the person decides",
   await begin(page, "before the snapshot");
   await idle(page);
   await page.waitForTimeout(3_000);
-  const { journal_length } = await admin<{ journal_length: number }>(local.home, "GET", "snapshot");
+  const auth = { headers: { Authorization: `Bearer ${local.token}` } };
+  const { sessions } = (await (await fetch(`${local.url}/v1/sessions`, auth)).json()) as { sessions: { session: string }[] };
+  const { journal_length } = (await (await fetch(`${local.url}/v1/sessions/${sessions[0]!.session}/lanes`, auth)).json()) as { journal_length: number };
   await hold(true);
   await say(page, "pay the invoice");
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();

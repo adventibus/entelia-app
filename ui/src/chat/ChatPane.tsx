@@ -10,13 +10,14 @@ import { Menu } from "../components/Menu";
 import { PopUpButton } from "../components/PopUpButton";
 import { PromptCard } from "../interaction/PromptCard";
 import { conversationOf } from "../lib/asking";
-import { asks } from "../lib/prompts";
+import { liveFor } from "../lib/live";
+import { asks, outstanding } from "../lib/prompts";
 import { formatRoute, go } from "../lib/route";
 import type { Segment } from "../lib/stream-text";
 import { command, endNote } from "../lib/tools";
 import { Page } from "../shell/Page";
 import { core } from "../store/core";
-import { liveFor, open, useApp, working, type Conversation, type Send, type State } from "../store/state";
+import { open, unanswered, useApp, working, type Conversation, type Send, type State } from "../store/state";
 import { message } from "../store/words";
 import { Composer } from "./Composer";
 import { ToolRow } from "./ToolRow";
@@ -269,10 +270,11 @@ export function ChatPane({ id }: { id: string }) {
   const turns = turnsOf(c.events);
   const pending = state.prompts.filter((p) => p.session === c.session && p.status === "pending");
   const mine = pending.filter((p) => conversationOf(state, p)?.key === c.key);
-  const unplaced = pending.filter((p) => busy && conversationOf(state, p) === null);
+  // not known whose it is: no conversation was found for it, or several ask exactly this
+  const unplaced = pending.filter((p) => busy && conversationOf(state, p) === null && (state.homeless.includes(p.prompt) || outstanding(c.events).some((call) => asks(call, p))));
   const waitingFor = (calls: ToolCall[]) => calls.find((call) => mine.some((p) => asks(call, p)))?.id ?? null;
   const unplacedSends = c.sends.filter((s) => s.seq === undefined);
-  const inTurn = c.events.length > 0 && c.events.at(-1)!.kind !== "answer";
+  const inTurn = unanswered(c);
   const live = unsaved(state, c);
   // an answer that has come is shown as the message's; its stream is done
   const segments = (live.next ? unplacedSends.at(0)?.state : c.sends.find((x) => x.seq !== undefined && x.seq === turns.at(-1)?.[0]?.seq)?.state) === "answered" ? [] : live.segments;

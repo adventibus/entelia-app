@@ -41,6 +41,8 @@ export class FakeSession {
 
 export class FakeGateway {
   generation = 1;
+  /** What a response finds instead of being dispatched, though the question still reads pending. */
+  late: unknown;
   journal = 10;
   laneSize = 1024;
   maxWorkLanes = 16;
@@ -224,6 +226,10 @@ export class FakeGateway {
     } else if (op === "respond") {
       const p = s.prompts.find((x) => x.prompt === body.prompt);
       if (!p) r.out = { refused: "unknown_prompt" };
+      else if (this.late) {
+        r.status = "accepted";
+        r.observation = this.late;
+      }
       else if (p.status === "pending") {
         Object.assign(p, { status: "resolved", answer: body.answer, by: principal });
         r.out = { ok: { answer: body.answer, by: principal } };

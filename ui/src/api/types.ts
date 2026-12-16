@@ -35,7 +35,10 @@ export interface RequestStatus {
   /** `deriving`, `ready` and `reading` are steps between accepted and dispatched. */
   status: "accepted" | "deriving" | "ready" | "reading" | "dispatched" | "done" | "retired" | "unknown";
   result?: Outcome;
+  /** The answer is the session's own (a refusal), not the service's. */
   own?: boolean;
+  /** Of a response that did not win: how its question was settled. It has no result and stays
+   * `accepted` or `dispatched`. Without `resolution` this person may not see it. */
   observation?: { status: "already_resolved" | "withdrawn"; resolution?: Resolution };
   conversation?: string;
   conflict?: boolean;

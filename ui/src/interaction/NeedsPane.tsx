@@ -9,7 +9,7 @@ export function NeedsPane() {
   const prompts = useApp((s) => s.prompts);
   const state = useApp();
   const pending = prompts.filter((p) => p.status === "pending");
-  const settled = prompts.filter((p) => p.status !== "pending").reverse();
+  const settled = prompts.filter((p) => p.status === "resolved" || (p.status === "withdrawn" && state.actions[p.prompt] !== undefined)).reverse();
   return (
     <Page title="Needs you">
       <div className="column">
@@ -23,6 +23,7 @@ export function NeedsPane() {
                   {c.title ?? "Conversation"}
                 </a>
               )}
+              {!c && state.homeless.includes(p.prompt) && <p className="meta">No conversation at work was found for this question. Its work may have been stopped.</p>}
               <PromptCard p={p} />
             </div>
           );

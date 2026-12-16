@@ -89,6 +89,31 @@ test("uses a tool server after asking, and says when a call may or may not have 
   await expect(log(page).getByRole("note")).toContainText("It was not repeated");
 });
 
+test("an answer that comes second is not used, and the first is shown", async ({ page, context }) => {
+  await enter(page);
+  await begin(page, "ask Who is first?");
+  await expect(page.getByRole("textbox", { name: "Your answer" })).toBeVisible();
+  const second = await context.newPage();
+  await enter(second);
+  await pane(second, "Needs you");
+  await second.getByRole("textbox", { name: "Your answer" }).fill("late");
+  // the second tab does not hear of the first one's answer
+  await second.route(/\/prompts(\?|$)/, () => {});
+  await second.waitForTimeout(2_500); // a read already under way has ended
+  await page.getByRole("textbox", { name: "Your answer" }).fill("early");
+  await page.getByRole("button", { name: "Answer" }).click();
+  await expect(log(page).getByText(/^result:.*early/)).toBeVisible();
+  await second.getByRole("button", { name: "Answer" }).click();
+  await second.getByRole("button", { name: "Use it here" }).click();
+  await expect(second.getByText("You answered: “early”. Your answer was not used: this one came first.")).toBeVisible();
+  // the place for answers is free again: the same tab answers the next question
+  await second.unroute(/\/prompts(\?|$)/);
+  await begin(second, "ask And now?");
+  await second.getByRole("textbox", { name: "Your answer" }).fill("next");
+  await second.getByRole("button", { name: "Answer" }).click();
+  await expect(log(second).getByText(/^result:.*next/)).toBeVisible();
+});
+
 test("a second tab asks before it takes the place for answers, then answers", async ({ page, context }) => {
   await enter(page);
   await begin(page, "ask First?");
