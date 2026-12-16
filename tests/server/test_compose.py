@@ -8,6 +8,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import httpx
@@ -142,6 +143,25 @@ def test_a_killed_engine_and_worker_come_back_and_the_work_goes_on(server, alice
         docker("exec", server.compose("ps", "-q", part).strip(), "python", "-c", "import os, signal; os.kill(1, signal.SIGTERM)")
     assert until(lambda: (s := status()).get("status") == "done" and s, "the answer")["result"]["ok"]["text"] \
         == "you said: before the kill"
+
+
+def test_a_lost_record_of_effects_stops_the_tools_until_it_is_back(server, alice):
+    """server/README.md, The record of effects: never replaced by an empty one, at a start either."""
+    def data(command: str) -> str:
+        return docker("run", "--rm", "--entrypoint", "sh", "-v", f"{server.name}_data:/v", IMAGE, "-c", command)
+    server.compose("stop", "--timeout", "20", "tools")
+    data("mkdir /v/away && mv /v/effects/* /v/away/")
+    server.compose("up", "-d", "tools")
+    until(lambda: "the effect ledger is missing" in server.compose("logs", "tools"), "the loss said")
+    path = f"/users/{server.sub('alice')}/once.txt"
+    status = alice.send("file", action="write", path=path, text="once")
+    time.sleep(8)
+    assert status().get("status") != "done" and data("ls /v/effects").strip() == ""
+    server.compose("stop", "--timeout", "20", "tools")
+    data("mv /v/away/* /v/effects/ && rmdir /v/away")
+    server.compose("up", "-d", "tools")
+    until(lambda: status().get("status") == "done", "the write that waited")
+    assert alice.ask("file", action="read", path=path) == {"ok": {"text": "once"}}
 
 
 def test_a_backup_restores_people_and_files_on_a_new_deployment(server, alice):
