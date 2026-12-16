@@ -30,6 +30,8 @@ try {
     await picture("approval");
     await page.getByRole("button", { name: "Allow once" }).click();
     await expect(page.getByRole("button", { name: "Allow once" })).toBeHidden();
+    await expect(log).toContainText(/result: .*ran/, { timeout: 60_000 }); // isolated commands work without a setting
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeHidden();
     await picture("answer");
     await page.getByRole("link", { name: "Files", exact: true }).click();
     await expect(page.getByRole("link", { name: "window.txt" })).toBeVisible();

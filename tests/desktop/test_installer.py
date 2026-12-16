@@ -120,6 +120,7 @@ def test_a_person_sets_a_model_and_works_in_the_window(machine, model):
 def test_a_person_sets_a_model_and_works(machine, model):
     app = machine.app()
     boxes = app.get("/local/settings").json()["sandboxes"]
+    assert app.get("/local/settings").json()["sandbox"] == "bwrap"
     assert boxes["bwrap"] and not boxes["container"]
     r = app.put("/local/settings", json={"sandbox": "bwrap", "model": {
         "driver": "openai-compatible", "model": "m", "endpoint": f"http://{machine.host}:{model.http.server_address[1]}/v1", "key": "key-of-model"}})

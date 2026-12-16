@@ -66,12 +66,14 @@ class Supervisor:
         self.error: str | None = None
         self.http: Any = None
         self.changing = threading.Lock()
+        # before a person chooses: isolated where the machine can, otherwise no commands; never `process`
+        self.first_choices = {"sandbox": "bwrap" if self.sandboxes()["bwrap"] else "off"}
 
     # ---- settings -------------------------------------------------------------------------------
 
     def settings(self) -> dict:
         p = self.home / "settings.json"
-        return json.loads(p.read_text()) if p.exists() else {"sandbox": "off"}
+        return json.loads(p.read_text()) if p.exists() else dict(self.first_choices)
 
     def public_settings(self) -> dict:
         """The choices without secrets: for each, only whether one is set."""
