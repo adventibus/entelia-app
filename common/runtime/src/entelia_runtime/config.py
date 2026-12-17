@@ -6,6 +6,7 @@ Choices (``settings.json`` of a local installation, ``deployment.yaml`` on a ser
     mcp_servers: {<name>: {command: […], env: {…}} | {url: https://…, secret: <name>}}
     sandbox:  bwrap | container | process | off
     storage:  {driver: filesystem} | {driver: s3, endpoint, bucket, access_key_env, secret_key_env}
+    max_file_mib: 100        # the largest file a person can add; the journal keeps some 4.5 times its size
 
 A choice names a secret; the secret itself is kept apart (``Deployment.kept``) and reaches only
 ``secrets.json`` (owner only), which the Workers and the gateway read. None is in a state or the journal.
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 DRIVERS = ("openai-compatible", "anthropic", "scripted")
+MAX_FILE_MIB = 100
 SANDBOXES = ("bwrap", "container", "process", "off")
 SERVER_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,19}$")
 POOLS = {  # each pool its own Worker process, hosting only these packages
@@ -83,6 +85,9 @@ def check(choices: dict) -> dict:
             raise SettingsError(f"mcp_servers.{name} needs a command (a list of words) or an http(s) url")
     if choices.get("sandbox", "off") not in SANDBOXES:
         raise SettingsError(f"sandbox must be one of {', '.join(SANDBOXES)}")
+    size = choices.get("max_file_mib", MAX_FILE_MIB)
+    if type(size) is not int or not 1 <= size <= 5 * 1024:
+        raise SettingsError("max_file_mib must be a whole number from 1 to 5120")
     return choices
 
 
@@ -180,6 +185,7 @@ class Deployment:
                "stream_url": self.gateway, "sandbox_root": str(self.data / "sandboxes"),
                "sandbox_drivers": {"deployment": "entelia_runtime.sandbox:selected"},
                "sandbox_runtime": c.get("sandbox", "off"),
+               "max_file_bytes": c.get("max_file_mib", MAX_FILE_MIB) << 20,
                "model_drivers": {"deployment": "entelia_runtime.model:Configured"},
                "mcp_servers": {"tools": {"command": python_module(self.python, "entelia_runtime.mcp_hub",
                                                                  str(self.home / "mcp.json")),

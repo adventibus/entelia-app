@@ -27,6 +27,9 @@ from . import bootstrap, config, effects
 from .config import POOLS, Deployment, SettingsError, engine_files, engine_init, make_keys, once, python_module, write
 
 PRINCIPAL = "me"
+# glibc gives freed memory back to the system. Without it the Engine keeps some 700 MB after 130 MiB of
+# files, with it 24 MB (measured 2026-12-17). The server's image sets the same.
+MALLOC = {"MALLOC_ARENA_MAX": "2", "MALLOC_TRIM_THRESHOLD_": "131072", "MALLOC_MMAP_THRESHOLD_": "131072"}
 LOG_BYTES = 10 << 20  # a log larger than this at a part's start is kept as one older file
 
 
@@ -175,7 +178,7 @@ class Supervisor:
             os.replace(path, path.with_suffix(".old.log"))
         with open(path, "ab") as log:
             self.procs[name] = subprocess.Popen(
-                argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                argv, cwd=cwd, env={**MALLOC, **os.environ}, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                 preexec_fn=_with_parent if sys.platform == "linux" else None,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 

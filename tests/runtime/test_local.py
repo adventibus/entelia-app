@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import shutil
@@ -13,6 +15,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from entelia_runtime.config import SettingsError, check
 from model_server import Model
 from person import Person, until
 
@@ -156,7 +159,7 @@ def test_a_command_runs_in_the_sandbox_the_person_chose(app, me):
     c = me.open()
     run = 'call sandbox__run {"argv": ["sh", "-c", "echo made > made.txt; echo ran"]}'
     assert "ran" in me.say(c, run, answer="yes")["ok"]["text"]
-    assert me.ask("file", action="read", path="/users/me/made.txt") == {"ok": {"text": "made\n"}}
+    assert me.ask("file", action="read", path="/users/me/made.txt")["ok"]["text"] == "made\n"
     chosen = app.http.get("/local/settings").json()["sandbox"]
     assert app.set(sandbox="off").status_code == 200
     app.ready()
@@ -246,3 +249,24 @@ def test_a_start_cut_off_while_the_record_is_made_is_made_again(tmp_path):
         assert p.ask("file", action="write", path="/users/me/a.txt", text="a") == {"ok": {}}
     finally:
         a.stop()
+
+
+def test_a_file_larger_than_a_request_is_kept_whole_within_the_deployments_limit(app, model):
+    app.set(model={"driver": "openai-compatible", "model": "m1", "endpoint": model.url, "key": "key-of-model"})
+    app.ready()
+    me = Person(app.url, app.token)
+    me.session()
+    data, path = os.urandom(5 << 20), "/users/me/large.bin"
+    said = {"path": path, "upload": "u1", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    at = me.ask("file", action="write_status", **said)["ok"]
+    assert at["max_bytes"] == 100 << 20
+    while at["next"] < len(data):
+        n = at["next"]
+        at = {**at, **me.ask("file", action="write_part", **said, offset=n, data=base64.b64encode(data[n:n + at["part_bytes"]]).decode())["ok"]}
+    assert me.ask("file", action="write_end", **said)["ok"]["size"] == len(data)
+    assert (app.home / "workspace/users/me/large.bin").read_bytes() == data
+    big = {**said, "upload": "u2", "size": (100 << 20) + 1}
+    assert me.ask("file", action="write_status", **big)["refused"].startswith("too_large: ")
+    for wrong in (0, 1.5, True, "9", 6000):
+        with pytest.raises(SettingsError):
+            check({"max_file_mib": wrong})

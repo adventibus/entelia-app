@@ -133,7 +133,7 @@ def test_a_person_sets_a_model_and_works(machine, model):
     c = p.open()
     assert p.say(c, "hello")["ok"]["text"] == "you said: hello"
     assert "ran" in p.say(c, 'call sandbox__run {"argv": ["sh", "-c", "echo ran > out.txt; cat out.txt"]}', answer="yes")["ok"]["text"]
-    assert p.ask("file", action="read", path="/users/me/out.txt") == {"ok": {"text": "ran\n"}}
+    assert p.ask("file", action="read", path="/users/me/out.txt")["ok"]["text"] == "ran\n"
 
 
 def test_a_crash_of_the_app_leaves_nothing_behind_and_loses_nothing(machine, model):
@@ -217,7 +217,7 @@ def test_an_upgrade_keeps_everything(model, running):
         done = until(lambda: (s := asked()).get("status") == "done" and s, "the answer asked for before the upgrade")["result"]
         assert "kept" in done["ok"]["text"], done
         assert p.say(c, "after")["ok"]["text"] == "you said: after" and model.keys[-1] == "Bearer key-of-model"
-        assert p.ask("file", action="read", path="/users/me/kept.txt") == {"ok": {"text": "kept"}}
+        assert p.ask("file", action="read", path="/users/me/kept.txt")["ok"]["text"] == "kept"
     finally:
         logs = m.run(f"tail -n 60 {HOME}/logs/*.log", check=False)
         (Path(os.environ.get("TMPDIR", "/var/tmp")) / f"upgrade-{running}.log").write_text(logs)

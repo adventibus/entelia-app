@@ -15,4 +15,6 @@ RUN useradd --uid 10001 --no-create-home entelia \
  && install -d -o entelia -g entelia /run/entelia /var/lib/entelia /var/lib/entelia/keys /var/lib/entelia/engine /var/lib/entelia/data
 USER 10001
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# freed memory goes back to the system (common/runtime local.py, MALLOC)
+ENV MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072
 ENTRYPOINT ["tini", "--", "entelia-runtime"]

@@ -23,6 +23,7 @@ gateway: http://web:8080
 oidc: {issuer: https://id.example.com/realms/main, client_id: entelia}
 model: {driver: openai-compatible, model: gpt-oss-20b, endpoint: https://models.example.com/v1, secret: model}
 sandbox: bwrap        # or off
+max_file_mib: 100     # the largest file a person can add; the journal keeps some 4.5 times its size
 ```
 
 - **Identity provider.** A public client with the authorization code flow and PKCE (S256), the app's

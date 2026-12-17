@@ -161,7 +161,7 @@ def test_a_lost_record_of_effects_stops_the_tools_until_it_is_back(server, alice
     data("mv /v/away/* /v/effects/ && rmdir /v/away")
     server.compose("up", "-d", "tools")
     until(lambda: status().get("status") == "done", "the write that waited")
-    assert alice.ask("file", action="read", path=path) == {"ok": {"text": "once"}}
+    assert alice.ask("file", action="read", path=path)["ok"]["text"] == "once"
 
 
 def test_a_backup_restores_people_and_files_on_a_new_deployment(server, alice):
@@ -182,5 +182,5 @@ def test_a_backup_restores_people_and_files_on_a_new_deployment(server, alice):
     p = Person(server.url, token("alice"))
     until(lambda: alice.sid in {s["session"] for s in p.get("/v1/sessions").get("sessions", [])}, "alice's session")
     p.sid = alice.sid
-    assert p.ask("file", action="read", path=f"/users/{server.sub('alice')}/note.txt") == {"ok": {"text": "alice's"}}
+    assert p.ask("file", action="read", path=f"/users/{server.sub('alice')}/note.txt")["ok"]["text"] == "alice's"
     assert p.say(p.open(), "again")["ok"]["text"] == "you said: again"

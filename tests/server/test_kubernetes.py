@@ -142,7 +142,7 @@ def test_an_upgrade_and_new_pods_keep_everything(cluster, alice):
     p = person(cluster, "alice")
     until(lambda: alice.sid in {s["session"] for s in p.get("/v1/sessions").get("sessions", [])}, "alice's session")
     p.sid = alice.sid
-    assert p.ask("file", action="read", path=f"/users/{me}/note.txt") == {"ok": {"text": "alice's"}}
+    assert p.ask("file", action="read", path=f"/users/{me}/note.txt")["ok"]["text"] == "alice's"
     assert p.say(p.open(), "again")["ok"]["text"] == "you said: again"
     bob = person(cluster, "bob")
     assert bob.http.post("/v1/sessions").status_code == 403  # no longer among the users
