@@ -6,11 +6,12 @@ import { Confirm } from "../components/Confirm";
 import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { Markdown } from "../components/Markdown";
-import { asText, imageType, LIMIT_TEXT, MARKDOWN_MAX, MAX_REQUEST, OPENS_BY_ITSELF, save, size, writeFields } from "../lib/files";
+import { asText, imageType, MARKDOWN_MAX, OPENS_BY_ITSELF, save, SINGLE, size } from "../lib/files";
 import { formatRoute, go } from "../lib/route";
 import { Page } from "../shell/Page";
 import { core, FileError } from "../store/core";
-import { useApp } from "../store/state";
+import { useApp, type Upload } from "../store/state";
+import { cancel, findCut, largest, run, upload } from "../store/uploads";
 import { message } from "../store/words";
 
 interface Stat {
@@ -71,18 +72,37 @@ function Crumbs({ path }: { path: string }) {
   );
 }
 
-interface Upload {
-  name: string;
-  state: "checking" | "exists" | "sending" | "done" | "failed";
-  error?: string;
-  file: File;
+const percent = (done: number, of: number): string => (of > 0 ? ` (${Math.floor((100 * done) / of)}%)` : "");
+
+function uploadState(u: Upload): string | undefined {
+  switch (u.state) {
+    case "waiting":
+      return "Waiting…";
+    case "reading":
+      return `Reading it here${percent(u.done, u.size)}…`;
+    case "sending":
+      return `Uploading${u.size > SINGLE ? percent(u.done, u.size) : ""}…`;
+    case "finishing":
+      return "Putting it in place…";
+    case "stopping":
+      return "Cancelling…";
+    case "exists":
+      return "A file of this name is here.";
+    case "cut":
+      return `Not finished${percent(u.done, u.size)}. Choose the same file again to go on.`;
+    case "done":
+      return "Uploaded";
+    case "failed":
+      return u.error;
+  }
 }
 
 function Folder({ path, full, back }: { path: string; full: string; back?: () => void }) {
   const [names, setNames] = useState<string[] | null>(null);
   const [stats, setStats] = useState<Record<string, Stat>>({});
   const [error, setError] = useState<string | null>(null);
-  const [uploads, setUploads] = useState<Upload[]>([]);
+  const uploads = useApp((s) => s.uploads).filter((u) => u.dir === full);
+  const most = useApp((s) => s.maxFile);
   const [over, setOver] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -112,26 +132,12 @@ function Folder({ path, full, back }: { path: string; full: string; back?: () =>
     };
   }, [load]);
 
-  const mark = (file: File, change: Partial<Upload>) => setUploads((u) => u.map((x) => (x.file === file ? { ...x, ...change } : x)));
-  const put = async (file: File, replace: boolean) => {
-    mark(file, { state: "checking", error: undefined });
-    try {
-      if (!replace && names?.includes(file.name)) return mark(file, { state: "exists" });
-      const fields = file.size <= MAX_REQUEST ? writeFields(new Uint8Array(await file.arrayBuffer())) : null;
-      if (!fields) return mark(file, { state: "failed", error: `Not sent: it is ${size(file.size)}, more than one upload takes, and a file cannot be sent in parts.` });
-      mark(file, { state: "sending" });
-      await core.file("write", `${full}/${file.name}`, fields, "text" in fields ? file.size : fields.data.length);
-      mark(file, { state: "done" });
-      void load();
-    } catch (e) {
-      mark(file, { state: "failed", error: message(e) });
-    }
-  };
-  const add = (files: Iterable<File>) => {
-    const list = [...files];
-    setUploads((u) => [...u.filter((x) => x.state !== "done"), ...list.map((file) => ({ name: file.name, state: "checking" as const, file }))]);
-    for (const f of list) void put(f, false);
-  };
+  useEffect(() => {
+    largest().catch(() => {}); // not known, it is not said
+    findCut(full).catch(() => {});
+  }, [full]);
+  const arrived = () => on.current && void load();
+  const add = (files: Iterable<File>) => upload(full, files, arrived);
   const sorted = names && [...names].sort((a, b) => Number(stats[b]?.kind === "dir") - Number(stats[a]?.kind === "dir"));
 
   return (
@@ -171,23 +177,28 @@ function Folder({ path, full, back }: { path: string; full: string; back?: () =>
               e.target.value = "";
             }}
           />
-          <p className="meta hint">{over ? "Let go to upload here." : `Drop files here, or use Upload. ${LIMIT_TEXT}`}</p>
+          <p className="meta hint">{over ? "Let go to upload here." : `Drop files here, or use Upload.${most === null ? "" : ` Up to ${size(most)} each.`}`}</p>
           {uploads.length > 0 && (
             <ul className="rows" aria-label="Uploads">
-              {uploads.map((u, i) => (
-                <li key={i} className="row">
+              {uploads.map((u) => (
+                <li key={u.key} className="row">
                   <span className="row-name ellipsis">{u.name}</span>
-                  <span className={u.state === "failed" ? "row-state bad" : "row-state"} role="status">
-                    {{ checking: "Checking…", exists: "A file of this name is here.", sending: "Uploading…", done: "Uploaded", failed: u.error }[u.state]}
+                  <span className={u.state === "failed" ? "row-state bad num" : "row-state num"} role="status">
+                    {uploadState(u)}
                   </span>
                   {u.state === "exists" && (
-                    <Button small onClick={() => void put(u.file, true)}>
+                    <Button small onClick={() => void run(u.key, true, arrived)}>
                       Replace it
                     </Button>
                   )}
-                  {(u.state === "exists" || u.state === "failed") && (
-                    <Button small onClick={() => setUploads((x) => x.filter((y) => y !== u))}>
-                      Dismiss
+                  {u.state === "failed" && (
+                    <Button small onClick={() => void run(u.key, u.replace ?? false, arrived)}>
+                      Try again
+                    </Button>
+                  )}
+                  {!["done", "stopping", "finishing"].includes(u.state) && (
+                    <Button small aria-label={`Cancel ${u.name}`} onClick={() => cancel(u)}>
+                      Cancel
                     </Button>
                   )}
                 </li>
@@ -238,12 +249,14 @@ function Folder({ path, full, back }: { path: string; full: string; back?: () =>
 
 function FileView({ path, full, size: bytes, back }: { path: string; full: string; size: number; back: () => void }) {
   const name = path.split("/").at(-1)!;
+  const [file, setFile] = useState<Blob | null>(null);
   const [data, setData] = useState<Uint8Array<ArrayBuffer> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [image, setImage] = useState<string | null>(null);
   const [raw, setRaw] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [wanted, setWanted] = useState(bytes <= OPENS_BY_ITSELF);
+  const small = bytes <= OPENS_BY_ITSELF;
+  const [wanted, setWanted] = useState(small);
   const [round, setRound] = useState(0);
   const [progress, setProgress] = useState<[done: number, of: number] | null>(null);
   useEffect(() => {
@@ -252,7 +265,16 @@ function FileView({ path, full, size: bytes, back }: { path: string; full: strin
     setError(null);
     setProgress(null);
     core.readWhole(full, bytes, (done, of) => !stop.signal.aborted && setProgress([done, of]), stop.signal).then(
-      (d) => !stop.signal.aborted && setData(d),
+      async (b) => {
+        const shown = small ? new Uint8Array(await b.arrayBuffer()) : null;
+        if (stop.signal.aborted) return;
+        if (shown) {
+          setFile(b);
+          return setData(shown);
+        }
+        save(name, b);
+        setWanted(false);
+      },
       (e) => !stop.signal.aborted && setError(message(e)),
     );
     return () => stop.abort(new DOMException("left", "AbortError"));
@@ -273,7 +295,7 @@ function FileView({ path, full, size: bytes, back }: { path: string; full: strin
       actions={
         <>
           {markdown && <Button onClick={() => setRaw(!raw)}>{raw ? "Show formatted" : "Show source"}</Button>}
-          <IconButton icon="download" label="Download" disabled={!data} onClick={() => data && save(name, data)} />
+          <IconButton icon="download" label="Download" disabled={small ? !file : wanted} onClick={() => (file ? save(name, file) : setWanted(true))} />
           <IconButton icon="trash" label="Delete" onClick={() => setAsking(true)} />
         </>
       }
@@ -292,22 +314,25 @@ function FileView({ path, full, size: bytes, back }: { path: string; full: strin
       <div className="pane-scroll">
         <div className="column wide">
           <p className="meta num">{size(data?.length ?? bytes)}</p>
-          {!wanted && (
+          {!small && !wanted && (
             <div className="empty">
-              <p>This is a large file. It is read in parts, twice, to be sure that it did not change meanwhile.</p>
-              <Button onClick={() => setWanted(true)}>Read it</Button>
+              <p>This file is too large to show here.</p>
+              <Button onClick={() => setWanted(true)}>Download it</Button>
             </div>
           )}
           {error && (
             <div className="empty" role="alert">
               <p>{error}</p>
-              {!data && <Button onClick={() => setRound((n) => n + 1)}>Try again</Button>}
+              {!data && wanted && <Button onClick={() => setRound((n) => n + 1)}>Try again</Button>}
             </div>
           )}
           {wanted && !data && !error && (
-            <p className="empty num" role="status">
-              Reading the file{progress && progress[0] < progress[1] ? ` (${Math.floor((100 * progress[0]) / progress[1])}%)` : ""}…
-            </p>
+            <div className="empty">
+              <p className="num" role="status">
+                Reading the file{progress && progress[0] < progress[1] ? percent(...progress) : ""}…
+              </p>
+              {!small && <Button onClick={() => setWanted(false)}>Cancel</Button>}
+            </div>
           )}
           {image && <img className="file-image" src={image} alt={name} onError={() => setError("This image cannot be shown. You can download it.")} />}
           {text !== null && (markdown && !raw ? <Markdown text={text} /> : <pre className="file-text selectable" tabIndex={0}>{text || "The file is empty."}</pre>)}

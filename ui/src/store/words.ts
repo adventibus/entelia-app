@@ -26,6 +26,11 @@ const REFUSED: Record<string, string> = {
   too_large: "It is larger than one request takes. Nothing was done.",
   result_too_large: "The answer is larger than can be given back.",
   result_too_deep: "The answer is nested too deep to be given back.",
+  too_many_uploads: "Too many uploads are not finished. Cancel or finish another one, then try again. One that nobody continues goes after a day.",
+  conflict: "The parts that were sent do not fit this file. The upload was given up: try again.",
+  beyond_size: "The parts that were sent do not fit this file. The upload was given up: try again.",
+  not_a_file: "A folder of this name is here, or something on the way to it is not a folder.",
+  not_supported: "The storage here takes no file this large.",
   bad_request: "The request was not understood.",
 };
 
@@ -37,6 +42,9 @@ export const unkept = (out: Outcome | undefined, own: boolean | undefined): bool
 export function refusal(code: string, max?: number): string {
   const base = code.split(":", 1)[0]!.trim();
   if (base === "too_large" && max !== undefined) return `It is larger than one request takes (${size(max)}). Nothing was done.`;
+  const file = /^too_large: (\d+) bytes, at most (\d+) in one file/.exec(code);
+  if (file) return `Not sent: it is ${size(Number(file[1]))}, and this server takes files of up to ${size(Number(file[2]))}.`;
+  if (code.startsWith("quota:")) return "The uploads that are not finished take all the room there is for them. Cancel or finish another one, then try again. One that nobody continues goes after a day.";
   if (base === "too_large" && code.endsWith("names in one directory")) return "This folder holds more than can be listed.";
   if (base === "init_failed") return `The agent could not start: ${code.slice(code.indexOf(":") + 1).trim()}`;
   if (base === "out_of_scope") return "This is outside your own folder.";

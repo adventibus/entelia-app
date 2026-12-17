@@ -35,6 +35,8 @@ export interface Conversation {
   session: string;
   id: string | null;
   title: string | null;
+  /** Its title could not be read. Asked again after a while. */
+  titleFailed?: boolean;
   /** Looked for, and nothing was ever sent to it. */
   empty: boolean;
   closed: boolean;
@@ -52,6 +54,23 @@ export interface Conversation {
   /** The turn's last event when nothing works on it any more although it has no answer: the system was
    * restored to before it, or the agent said that there is nothing to stop. */
   idleAt: number | null;
+}
+
+/** A file on its way into the Workspace (store/uploads.ts). */
+export interface Upload {
+  key: string;
+  /** The folder it goes to, and its whole path there. */
+  dir: string;
+  path: string;
+  name: string;
+  size: number;
+  /** null: it was chosen before this page was loaded (`cut`); the browser gives it only when chosen again. */
+  file: File | null;
+  state: "waiting" | "reading" | "sending" | "finishing" | "stopping" | "exists" | "failed" | "cut" | "done";
+  /** Bytes read (`reading`) or sent. */
+  done: number;
+  replace?: boolean;
+  error?: string | undefined;
 }
 
 export interface PromptAction {
@@ -104,6 +123,9 @@ export interface State {
   actions: Record<string, PromptAction>;
   effects: SessionEffect[];
   resolving: Record<string, Resolving>;
+  uploads: Upload[];
+  /** The largest file the server takes (`write_status`); null: not known yet. */
+  maxFile: number | null;
   abandoned: (AbandonedEffect & { session: string })[];
   /** What is being written, by the conversation's key. */
   live: Record<string, Live>;
@@ -132,6 +154,8 @@ export const initial: State = {
   actions: {},
   effects: [],
   resolving: {},
+  uploads: [],
+  maxFile: null,
   abandoned: [],
   live: {},
   control: null,

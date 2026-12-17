@@ -57,6 +57,13 @@ export class FakeGateway {
   laneSize = 1024;
   maxWorkLanes = 16;
   files = new Map<string, string | Buffer>();
+  /** Uploads under way, by what names them; and the storage's bounds. */
+  uploads = new Map<string, Buffer>();
+  ended = new Map<string, Outcome>();
+  partBytes = 200_000;
+  maxFile = 5_000_000;
+  /** Answers instead of the Workspace, for one file request. */
+  onFile: (b: Record<string, unknown>) => Outcome | undefined = () => undefined;
   /** The bytes one read answers at most, as text; as base64 three quarters of it. */
   mostRead = 1_100_000;
   /** R9: what a session holds (requests and answers), and what one request may have. */
@@ -306,6 +313,10 @@ export class FakeGateway {
 
   private file(b: Record<string, unknown>): Outcome {
     const path = String(b.path);
+    const instead = this.onFile(b);
+    if (instead) return instead;
+    if (String(b.action).startsWith("write_")) return this.parts(b, path);
+    const version = (f: string | Buffer) => createHash("sha256").update(f).digest("hex").slice(0, 12);
     const under = [...this.files.keys()].filter((p) => p.startsWith(`${path}/`));
     switch (b.action) {
       case "list":
@@ -322,17 +333,52 @@ export class FakeGateway {
         if (Math.min(length, all.length) > most || (!part && all.length > most)) return { refused: `too_large: ${all.length} bytes, at most ${most} in one read: read it in parts with offset and length` };
         const cut = part ? all.subarray(offset, offset + length) : all;
         const at = part ? { size: all.length, next: offset + cut.length } : {};
-        return { ok: b.encoding === "base64" ? { data: cut.toString("base64"), ...at } : { text: cut.toString(), ...at } };
+        return { ok: { ...(b.encoding === "base64" ? { data: cut.toString("base64") } : { text: cut.toString() }), ...at, version: version(all) } };
       }
       case "stat":
         return this.files.has(path) ? { ok: { kind: "file", size: Buffer.from(this.files.get(path) as string).length } } : under.length ? { ok: { kind: "dir" } } : { refused: "not_found" };
       case "write":
+        if (b.exclusive && this.files.has(path)) return { refused: "exists" };
         this.files.set(path, b.encoding === "base64" ? Buffer.from(String(b.data), "base64") : String(b.text));
         return { ok: {} };
       case "delete":
         return { ok: { deleted: this.files.delete(path) } };
       default:
         return { refused: "bad_request" };
+    }
+  }
+
+  /** entelia_workspace/parts.py */
+  private parts(b: Record<string, unknown>, path: string): Outcome {
+    const size = b.size as number;
+    const id = JSON.stringify([path, b.upload, size, b.sha256]);
+    if (size > this.maxFile) return { refused: `too_large: ${size} bytes, at most ${this.maxFile} in one file` };
+    const have = this.uploads.get(id) ?? Buffer.alloc(0);
+    const ended = this.ended.get(id);
+    switch (b.action) {
+      case "write_cancel":
+        this.uploads.delete(id);
+        return { ok: {} };
+      case "write_status":
+        return { ok: { next: ended ? size : have.length, ended: Boolean(ended), part_bytes: this.partBytes, max_bytes: this.maxFile } };
+      case "write_part": {
+        if (ended) return { refused: "ended" };
+        if (b.offset !== have.length) return { refused: `wrong_order: the next part starts at ${have.length}` };
+        const data = Buffer.from(String(b.data), "base64");
+        if (data.length > this.partBytes) return { refused: `too_large: ${data.length} bytes, at most ${this.partBytes} in one part` };
+        this.uploads.set(id, Buffer.concat([have, data]));
+        return { ok: { next: have.length + data.length, size } };
+      }
+      default: {
+        if (ended) return ended;
+        if (have.length !== size) return { refused: `missing_part: the next part starts at ${have.length}` };
+        this.uploads.delete(id);
+        if (createHash("sha256").update(have).digest("hex") !== b.sha256) return { refused: "wrong_sha256: the parts are not the file announced" };
+        const out: Outcome = b.exclusive && this.files.has(path) ? { refused: "exists" } : { ok: { size } };
+        if ("ok" in out) this.files.set(path, have);
+        this.ended.set(id, out);
+        return out;
+      }
     }
   }
 }

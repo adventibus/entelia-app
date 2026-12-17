@@ -61,6 +61,7 @@ export class Core {
   private readonly titling = new Set<string>();
   private readonly files = limiter(6);
   private readonly large = limiter(1);
+  private readonly titles = limiter(3);
   private readonly resolved = new Set<string>();
   private restarting = false;
   private starting = 0;
@@ -134,7 +135,7 @@ export class Core {
   signOut(): void {
     this.auth?.signOut(true);
     const me = get().me;
-    if (me) localStorage.removeItem(this.memoryKey(me.principal));
+    if (me) for (const k of [this.memoryKey(me.principal), `entelia.uploads/${encodeURIComponent(me.principal)}`]) localStorage.removeItem(k);
     draft.clear();
     this.stop();
     if (me) leaveSlots(me.principal);
@@ -621,53 +622,35 @@ export class Core {
   }
 
   /** The whole file, in parts of their own requests if it is large. Bytes, so that no character is cut at
-   * a part's edge. The API gives a file no version: that the parts are of one file is seen by reading
-   * them twice, and a file that changed meanwhile is read anew, then given up. */
-  async readWhole(path: string, size: number, onProgress: (done: number, of: number) => void = () => {}, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+   * a part's edge. All parts are of one `version`: when the file changes meanwhile it is read anew, then
+   * given up. The parts are the browser's to keep (a Blob), so a large file need not fit in memory. */
+  async readWhole(path: string, size: number, onProgress: (done: number, of: number) => void = () => {}, signal?: AbortSignal): Promise<Blob> {
     let part = PART;
-    const read = async (offset: number, length: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; size: number; next: number }> => {
-      signal?.throwIfAborted();
-      const r = await this.file<{ data: string; size: number; next: number }>("read", path, { encoding: "base64", offset, length }, Math.min(length, Math.max(size, 1)) * 1.4);
-      const bytes = fromBase64(r.data);
-      if (r.next !== offset + bytes.length || (bytes.length === 0 && r.next < r.size)) throw new FileError("The file could not be read: its parts do not fit together.");
-      return { bytes, size: r.size, next: r.next };
-    };
-    attempts: for (let attempt = 0; attempt < 3; attempt++) {
-      const parts: Uint8Array<ArrayBuffer>[] = [];
+    attempts: for (let attempt = 0; attempt < 5; attempt++) {
+      const parts: Blob[] = [];
       let at = 0;
-      let whole: number | null = null;
-      try {
-        do {
-          const r = await read(at, part);
-          if (whole !== null && r.size !== whole) continue attempts;
-          whole = r.size;
-          parts.push(r.bytes);
-          at = r.next;
-          onProgress(parts.length === 1 && at >= whole ? whole : at / 2, whole);
-        } while (at < whole);
-        if (parts.length > 1) {
-          let from = 0;
-          for (const p of parts) {
-            const r = await read(from, p.length);
-            if (r.size !== whole || !equal(r.bytes, p)) continue attempts;
-            from += p.length;
-            onProgress((whole + from) / 2, whole);
-          }
+      let first: { size: number; version?: string } | null = null;
+      do {
+        signal?.throwIfAborted();
+        let r: { data: string; size: number; next: number; version?: string };
+        try {
+          r = await this.file("read", path, { encoding: "base64", offset: at, length: part }, Math.min(part, Math.max(size - at, 1)) * 1.4);
+        } catch (e) {
+          // a deployment may take less in one answer, and says how much
+          const most = e instanceof FileError ? /^too_large: .* at most (\d+) in one read/.exec(e.code) : null;
+          if (!most || Number(most[1]) < 1 || Number(most[1]) >= part) throw e;
+          part = Number(most[1]);
+          continue;
         }
-      } catch (e) {
-        // a deployment may take less in one answer, and says how much
-        const most = e instanceof FileError ? /^too_large: .* at most (\d+) in one read/.exec(e.code) : null;
-        if (!most || Number(most[1]) < 1 || Number(most[1]) >= part) throw e;
-        part = Number(most[1]);
-        continue;
-      }
-      const out = new Uint8Array(at);
-      let to = 0;
-      for (const p of parts) {
-        out.set(p, to);
-        to += p.length;
-      }
-      return out;
+        if (first && (r.version !== first.version || r.size !== first.size)) continue attempts;
+        first ??= r;
+        const bytes = fromBase64(r.data);
+        if (r.next !== at + bytes.length || (bytes.length === 0 && r.next < r.size)) throw new FileError("The file could not be read: its parts do not fit together.");
+        parts.push(new Blob([bytes]));
+        at = r.next;
+        onProgress(at, r.size);
+      } while (!first || at < first.size);
+      return new Blob(parts, { type: "application/octet-stream" });
     }
     throw new FileError("The file is being changed while it is read. Try again when it is finished.");
   }
@@ -679,7 +662,7 @@ export class Core {
     } catch (e) {
       const size = e instanceof FileError ? /^too_large: (\d+) bytes/.exec(e.code) : null;
       if (!size) throw e;
-      const text = asText(await this.readWhole(path, Number(size[1])));
+      const text = asText(new Uint8Array(await (await this.readWhole(path, Number(size[1]))).arrayBuffer()));
       if (text === null) throw new FileError("The file is not text.");
       return text;
     }
@@ -737,27 +720,43 @@ export class Core {
     });
   }
 
-  /** The title of a conversation that is in view: its first message. */
+  /** The title of a conversation that is in view: its first message. A few at a time, each to its end, so
+   * that the first ones in the list have theirs soon. One that cannot be read is asked for again. */
   async title(key: string): Promise<void> {
-    const c = get().conversations[key];
-    if (!c || c.title !== null || c.id === null || this.titling.has(key)) return;
+    if (this.titling.has(key)) return;
     this.titling.add(key);
+    const signal = this.stopped.signal;
     try {
-      const dir = this.folder(c);
-      const first = (await this.names(dir)).filter(isTranscriptFile).sort()[0];
-      if (!first) return this.change(key, () => ({ empty: true }));
-      const l = await link(first, await this.readText(`${dir}/${first}`));
-      if (l?.event.kind === "user") this.titled(key, l.event.text);
+      for (let wait = 3_000; ; wait = Math.min(wait * 2, 60_000)) {
+        try {
+          return await this.titles(() => this.readTitle(key));
+        } catch (e) {
+          if (isAbort(e)) return;
+          this.change(key, () => ({ titleFailed: true }));
+        }
+        await sleep(wait, signal);
+      }
     } catch {
-      // without its title it is still listed; asked again when it is next in view
+      // the page is left
     } finally {
       this.titling.delete(key);
     }
   }
 
+  private async readTitle(key: string): Promise<void> {
+    const c = get().conversations[key];
+    if (!c || c.title !== null || c.id === null) return;
+    const dir = this.folder(c);
+    const first = (await this.names(dir)).filter(isTranscriptFile).sort()[0];
+    if (!first) return this.change(key, () => ({ empty: true, titleFailed: false }));
+    const l = await link(first, await this.readText(`${dir}/${first}`));
+    if (l?.event.kind === "user") this.titled(key, l.event.text);
+    else this.change(key, () => ({ titleFailed: true })); // the file is not what its name says: no use in asking again
+  }
+
   private titled(key: string, text: string): void {
     if (get().conversations[key]?.title) return;
-    this.change(key, () => ({ title: title(text), empty: false }));
+    this.change(key, () => ({ title: title(text), empty: false, titleFailed: false }));
     this.remember((m) => (m.titles[key] = title(text)));
   }
 
@@ -1187,7 +1186,6 @@ export class Core {
   }
 }
 
-const equal = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === "AbortError";
 
 export const core = new Core();

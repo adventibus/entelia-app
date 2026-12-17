@@ -21,8 +21,9 @@ A few rules the code keeps:
 - A prompt is shown by its `kind`, never by its words: those may be the model's.
 - Numbers are shown as they were written (`lib/exact.ts`); JavaScript's own would round long ones.
 - A request refused for want of room (`quota`) keeps its number: sending it again cannot count twice.
-- A file larger than one answer is read in parts, twice, as the API gives a file no version. It has no
-  write in parts, so an upload is at most one request.
+- A large file goes up and comes down in parts, and is never held whole by the page. An upload's id is
+  remembered, so after a failure, a restart or a reload it goes on where the storage stands
+  (`store/uploads.ts`); a download is of one `version` of the file, or begins again.
 - An action whose outcome is lost stays in view until the server takes the person's word on it. The app
   never repeats it and never settles it by itself.
 

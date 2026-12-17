@@ -23,7 +23,7 @@ function NavLink({ to, icon, children, count }: { to: Route; icon: IconName; chi
   );
 }
 
-function Item({ c, current, asks }: { c: Conversation; current: boolean; asks: boolean }) {
+function Item({ c, current, asks, number }: { c: Conversation; current: boolean; asks: boolean; number: number }) {
   const state = useApp();
   const ref = useRef<HTMLAnchorElement>(null);
   const untitled = c.title === null && !c.empty;
@@ -39,7 +39,14 @@ function Item({ c, current, asks }: { c: Conversation; current: boolean; asks: b
   const word = asks ? "asks you" : working(c) && !over ? "at work" : over ? "ended" : "";
   return (
     <a ref={ref} className={clsx("conv", over && "conv-over")} href={formatRoute({ pane: "chat", key: c.key })} aria-current={current ? "page" : undefined}>
-      <span className="conv-title ellipsis">{c.title ?? (c.empty ? "Nothing sent yet" : "…")}</span>
+      {c.title !== null ? (
+        <span className="conv-title ellipsis">{c.title}</span>
+      ) : (
+        <span className="conv-title conv-untitled ellipsis">
+          Conversation {number}
+          {c.empty ? ": nothing sent yet" : c.titleFailed ? ": its title could not be read" : ""}
+        </span>
+      )}
       {word && <span className={clsx("conv-state", asks && "conv-asks")}>{word}</span>}
     </a>
   );
@@ -82,12 +89,12 @@ export function Sidebar() {
       </nav>
       <h2 className="side-head">Conversations</h2>
       <nav aria-label="Conversations" className="side-list">
-        {list.map((c) => (
-          <Item key={c.key} c={c} current={route.pane === "chat" && route.key === c.key} asks={asking.has(c.key)} />
+        {list.map((c, i) => (
+          <Item key={c.key} c={c} current={route.pane === "chat" && route.key === c.key} asks={asking.has(c.key)} number={list.length - i} />
         ))}
         {!state.listed && !state.sessionError && (
           <p className="side-note" role="status">
-            {state.local?.state === "error" ? "Your conversations are listed once the trouble is repaired." : state.session ? "Reading your conversations…" : "Starting your session…"}
+            {state.session ? "Reading your conversations…" : "Starting your session…"}
           </p>
         )}
         {state.listed && list.length === 0 && !state.listError && <p className="side-note">None yet.</p>}

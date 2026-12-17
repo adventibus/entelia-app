@@ -8,14 +8,12 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 test("uploads, shows, downloads and deletes files", async ({ page }) => {
   await enter(page);
   await pane(page, "Files");
-  await expect(page.getByText(/Up to 1 MiB for text; about 765 KiB/)).toBeVisible();
+  await expect(page.getByText(/Up to 256.0 MiB each/)).toBeVisible();
   const files = page.getByRole("list", { name: "Files and folders" });
   await page.getByLabel("Files to upload").setInputFiles([
     { name: "notes ü #1.txt", mimeType: "text/plain", buffer: Buffer.from("first line\n두 번째 줄\n") },
     { name: "dot.png", mimeType: "image/png", buffer: PNG },
-    { name: "huge.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(900_000, 255) },
   ]);
-  await expect(page.getByText(/more than one upload takes/)).toBeVisible();
   await files.getByRole("link", { name: "notes ü #1.txt" }).click();
   await expect(page.getByText("두 번째 줄")).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download" }).click()]);
@@ -29,7 +27,7 @@ test("uploads, shows, downloads and deletes files", async ({ page }) => {
   await expect(files.getByRole("link", { name: "notes ü #1.txt" })).toBeVisible();
 });
 
-test("takes files up to what it says", async ({ page }) => {
+test("takes files around the size of one request", async ({ page }) => {
   await enter(page);
   await pane(page, "Files");
   await page.getByLabel("Files to upload").setInputFiles([
@@ -41,7 +39,7 @@ test("takes files up to what it says", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Download" })).toBeEnabled();
 });
 
-test("opens and downloads a file of more than 3 MiB whole, and says before sending that one cannot be uploaded", async ({ page }) => {
+test("opens and downloads a file of more than 3 MiB whole", async ({ page }) => {
   test.setTimeout(150_000);
   const mine = join(host().home, "workspace/users/me");
   mkdirSync(mine, { recursive: true });
@@ -60,12 +58,6 @@ test("opens and downloads a file of more than 3 MiB whole, and says before sendi
     if (name === "large.log") await expect(page.locator(".file-text")).toContainText("the last line");
     await page.goBack();
   }
-  // the API has no write in parts (user-api.md "Files"): nothing is sent, and the person is told
-  const sent: string[] = [];
-  page.on("request", (r) => r.postData()?.includes('"write"') && sent.push(r.url()));
-  await page.getByLabel("Files to upload").setInputFiles({ name: "up.dat", mimeType: "application/octet-stream", buffer: bytes });
-  await expect(page.getByText("Not sent: it is 3.0 MiB, more than one upload takes, and a file cannot be sent in parts.")).toBeVisible();
-  expect(sent).toEqual([]);
 });
 
 test("a full session keeps what was typed, and goes on once there is room", async ({ page }) => {

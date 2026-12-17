@@ -4,9 +4,9 @@
 export const MAX_REQUEST = 1 << 20;
 /** For the request's other fields (lane, seq, key, path). */
 const ROOM = 2_048;
-/** A `write` replaces the whole file and has no offset, so a larger file cannot be sent at all. */
-export const LIMIT_TEXT = "Up to 1 MiB for text; about 765 KiB for images and other files, which are sent encoded.";
-/** A larger file is read when the person asks for it: every part goes through the session. */
+/** A file up to this size is sent in one request, if it fits; a larger one in parts. */
+export const SINGLE = 512 << 10;
+/** A larger file is not shown in the page, only downloaded. */
 export const OPENS_BY_ITSELF = 8 << 20;
 /** One part of a larger file (bytes); encoded it is 1 MiB, within what one answer takes. */
 export const PART = 768 << 10;
@@ -53,11 +53,11 @@ const IMAGES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jp
 export const imageType = (name: string): string | null => IMAGES[name.split(".").at(-1)!.toLowerCase()] ?? null;
 
 /** Saves bytes as a file of the person's device. */
-export function save(name: string, bytes: Uint8Array<ArrayBuffer>): void {
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+export function save(name: string, bytes: Blob): void {
+  const url = URL.createObjectURL(bytes);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
