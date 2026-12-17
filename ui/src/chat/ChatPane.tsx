@@ -355,9 +355,7 @@ export function ChatPane({ id }: { id: string }) {
         <div className="column chat">
           {c.load === "loading" && c.events.length === 0 && (
             <p className="empty" role="status">
-              {state.local?.state === "error"
-                ? "This conversation can be read once the trouble above is repaired."
-                : `Reading the conversation${c.progress ? ` (${c.progress.done} of ${c.progress.total})` : ""}…`}
+              Reading the conversation{c.progress ? ` (${c.progress.done} of ${c.progress.total})` : ""}…
             </p>
           )}
           {c.load === "error" && (

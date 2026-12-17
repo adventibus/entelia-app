@@ -480,7 +480,7 @@ describe("a large file", () => {
     await box();
     const steps: number[] = [];
     const bytes = await core.readWhole(path, Buffer.byteLength(text), (done, of) => steps.push(done / of));
-    expect(new TextDecoder("utf-8", { fatal: true }).decode(bytes)).toBe(text);
+    expect(new TextDecoder("utf-8", { fatal: true }).decode(await bytes.arrayBuffer())).toBe(text);
     expect(steps.at(-1)).toBe(1);
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
     expect(await core.readText(path)).toBe(text);
@@ -496,7 +496,7 @@ describe("a large file", () => {
       if (p === path && offset > 0 && gw.files.get(path) === old) gw.files.set(path, changed!);
     };
     const bytes = await core.readWhole(path, 2_000_000);
-    expect(new Set(bytes)).toEqual(new Set(["b".charCodeAt(0)]));
+    expect(new Set(new Uint8Array(await bytes.arrayBuffer()))).toEqual(new Set(["b".charCodeAt(0)]));
     let n = 0;
     gw.onRead = () => void gw.files.set(path, "c".repeat(1_900_000 + n++));
     await expect(core.readWhole(path, 2_000_000)).rejects.toThrow(/being changed while it is read/);
@@ -516,12 +516,13 @@ describe("files, skills and settings", () => {
     gw.files.set("/users/alice/a.txt", "old");
     await enter();
     location.hash = "#/files";
-    await screen.findByText(/Up to 1 MiB for text/, {}, slow);
+    await screen.findByText(/Up to 4.8 MiB each/, {}, slow);
     await screen.findByText("a.txt", {}, slow);
-    fireEvent.change(screen.getByLabelText("Files to upload"), { target: { files: [new File(["new"], "a.txt"), new File([new Uint8Array(900_000).fill(255)], "big.bin")] } });
+    fireEvent.change(screen.getByLabelText("Files to upload"), { target: { files: [new File(["new"], "a.txt"), new File([new Uint8Array(5_000_001).fill(255)], "big.bin")] } });
     await screen.findByText("A file of this name is here.", {}, slow);
-    await screen.findByText(/more than one upload takes/, {}, slow);
+    await screen.findByText(/this server takes files of up to 4.8 MiB/, {}, slow);
     expect(gw.files.get("/users/alice/a.txt")).toBe("old");
+    expect(gw.log.some((l) => l.body.size === 5_000_001)).toBe(false); // said before anything is sent
     fireEvent.click(await button("Replace it"));
     await waitFor(() => expect(String(gw.files.get("/users/alice/a.txt"))).toBe("new"), slow);
     fireEvent.click(await button("Delete a.txt"));

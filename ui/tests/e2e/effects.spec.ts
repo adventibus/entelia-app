@@ -1,5 +1,5 @@
 // Actions whose outcome is lost, and the record of them: an installation of its own, as its parts are killed.
-import { mkdirSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { begin, box, expect, freeLanes, idle, log, pane, say, settled, test } from "./lib";
@@ -112,6 +112,8 @@ test("an action of a conversation that has ended has no buttons", async ({ page 
 
 test("the record of actions is lost: said, conversations readable, and back without a reload", async ({ page }) => {
   test.setTimeout(180_000);
+  mkdirSync(join(local.home, "workspace/users/me"), { recursive: true });
+  writeFileSync(join(local.home, "workspace/users/me/there.txt"), "read without the record");
   await begin(page, "kept in view");
   await expect(log(page).getByText(/echo: kept in view/)).toBeVisible();
   await idle(page);
@@ -126,14 +128,24 @@ test("the record of actions is lost: said, conversations readable, and back with
   await shot(page, "29-record-lost");
   await page.reload();
   await expect(trouble).toBeVisible({ timeout: 30_000 });
-  // nothing is read from the files meanwhile (the Workspace needs the record for a read too): that is said
-  await expect(log(page).getByText("This conversation can be read once the trouble above is repaired.")).toBeVisible();
+  await expect(log(page).getByText(/echo: kept in view/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /sleep 600/ })).toBeVisible({ timeout: 30_000 });
+  await pane(page, "Files");
+  await page.getByRole("link", { name: "there.txt" }).click();
+  await expect(page.getByText("read without the record")).toBeVisible();
+  // a write waits for the record
+  await pane(page, "Files");
+  await page.getByLabel("Files to upload").setInputFiles({ name: "waits.txt", mimeType: "text/plain", buffer: Buffer.from("it waited") });
+  await expect(page.getByRole("list", { name: "Uploads" })).toContainText("Uploading");
+  await page.waitForTimeout(3_000);
+  expect(existsSync(join(local.home, "workspace/users/me/waits.txt"))).toBe(false);
+  await page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: "kept in view" }).click();
   await say(page, "run echo waited");
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   for (const f of files) renameSync(join(away, f), join(dir, f));
   process.kill(parts(local.pid).tools!, "SIGKILL");
   await expect(trouble).toHaveCount(0, { timeout: 60_000 });
-  await expect(log(page).getByText(/echo: kept in view/)).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => existsSync(join(local.home, "workspace/users/me/waits.txt")), { timeout: 40_000 }).toBe(true);
   await page.getByRole("button", { name: "Allow once" }).click({ timeout: 60_000 });
   await expect(log(page).getByRole("button", { name: /echo waited/ })).toBeVisible();
   await idle(page);

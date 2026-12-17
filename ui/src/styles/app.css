@@ -180,6 +180,9 @@
   font: var(--text-caption);
   color: var(--frame-muted);
 }
+.conv-untitled {
+  color: var(--ink-subtle);
+}
 .conv-asks {
   font: var(--text-label);
   color: var(--waiting);
